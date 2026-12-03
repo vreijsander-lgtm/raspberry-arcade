@@ -7,9 +7,6 @@ game.py in it shows up under MORE GAMES on the start screen.
 import random
 import os
 import time
-from asyncio import timeout
-from os import wait
-
 import pygame
 
 # --- shown in the arcade's list (keep these lines simple: NAME = "text") ---
@@ -59,6 +56,8 @@ class Game:
         random.shuffle(self.deck)
         self.current_card = self.deck.pop()
 
+    def scoring(self):
+        pass
 
     def random_card(self):
         random.shuffle(self.deck)
@@ -76,19 +75,11 @@ class Game:
         if "up" in held:
             self.random_card()
             time.sleep(0.5)
+            self.score += 1
         if "down" in held:
             self.random_card()
             time.sleep(0.5)
         self.x = max(25, min(W - 25, self.x))
-
-        # a new block now and then - faster as your score goes up
-        self.timer -= dt
-        if self.timer <= 0:
-            self.timer = max(0.15, 0.7 - self.score / 200)
-            size = random.randint(30, 70)
-            self.blocks.append([random.randint(0, W - size), -size, size,
-                                random.randint(250, 400) + self.score * 3])
-
 
     def draw(self, screen):
         """Draw everything on screen (a pygame Surface of 540 x 960).
@@ -100,4 +91,5 @@ class Game:
 
         pygame.draw.rect(screen, (80, 220, 255), (self.x - 25, H - 120, 50, 50), border_radius=10)
 
-        img = self.font.render("SCORE %d" % self.score, True, (255, 220, 80))
+        img = self.font.render("SCORE %d" % self.score, True, (255, 0, 0))
+        screen.blit(img, (20, 20))
