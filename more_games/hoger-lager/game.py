@@ -28,9 +28,6 @@ class Game:
         self.screen = None
         self.score = 0           # the arcade reads this for the high scores
         self.game_over = False   # set to True when the round is over
-        self.x = W / 2           # the player
-        self.blocks = []         # falling blocks: [x, y, size, speed]
-        self.timer = 0.0
         self.font = pygame.font.Font(None, 48)
 
         self.cards = {}
@@ -56,15 +53,23 @@ class Game:
         random.shuffle(self.deck)
         self.current_card = self.deck.pop()
 
-    def scoring(self):
-        pass
+    def scoring_lower(self):
+        next_value = self.deck[-1][1]
+        current_value = self.current_card[1]
 
+        if current_value > next_value:
+            self.score += 1
+
+    def scoring_higher(self):
+        next_value = self.deck[-1][1]
+        current_value = self.current_card[-1]
+
+        if current_value < next_value:
+            self.score += 1
 
     def random_card(self):
-        random.shuffle(self.deck)
         self.current_card = self.deck.pop()
-        print(self.current_card[1])
-        print(self.deck)
+
 
     def update(self, dt, pressed, held):
         """Called 60 times a second.
@@ -75,13 +80,17 @@ class Game:
         (button1 is taken by the arcade: it opens the pause menu)"""
         speed = 420
         if "up" in held:
+            self.scoring_higher()
             self.random_card()
+            print(self.deck)
+            print(f"nu kaart: {self.current_card[-1]}")
+            print(f"volgende kaart: {self.deck[-1][1]}")
+
             time.sleep(0.5)
-            self.score += 1
         if "down" in held:
+            self.scoring_lower()
             self.random_card()
             time.sleep(0.5)
-        self.x = max(25, min(W - 25, self.x))
 
     def draw(self, screen):
         """Draw everything on screen (a pygame Surface of 540 x 960).
