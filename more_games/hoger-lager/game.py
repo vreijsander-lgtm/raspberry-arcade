@@ -59,10 +59,12 @@ class Game:
     def scoring(self):
         pass
 
+
     def random_card(self):
         random.shuffle(self.deck)
         self.current_card = self.deck.pop()
         print(self.current_card[1])
+        print(self.deck)
 
     def update(self, dt, pressed, held):
         """Called 60 times a second.
@@ -88,8 +90,5 @@ class Game:
 
         card_image = self.cards[self.current_card]
         screen.blit(card_image, (198, 200))
-
-        pygame.draw.rect(screen, (80, 220, 255), (self.x - 25, H - 120, 50, 50), border_radius=10)
-
         img = self.font.render("SCORE %d" % self.score, True, (255, 0, 0))
         screen.blit(img, (20, 20))
