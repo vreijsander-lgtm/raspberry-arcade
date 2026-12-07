@@ -59,6 +59,10 @@ class Game:
 
         if current_value > next_value:
             self.score += 1
+        elif current_value == next_value:
+            self.score += 1
+        else:
+            self.game_over = True
 
     def scoring_higher(self):
         next_value = self.deck[-1][1]
@@ -66,6 +70,10 @@ class Game:
 
         if current_value < next_value:
             self.score += 1
+        elif current_value == next_value:
+            self.score += 1
+        else:
+            self.game_over = True
 
     def random_card(self):
         self.current_card = self.deck.pop()
@@ -82,9 +90,6 @@ class Game:
         if "up" in held:
             self.scoring_higher()
             self.random_card()
-            print(self.deck)
-            print(f"nu kaart: {self.current_card[-1]}")
-            print(f"volgende kaart: {self.deck[-1][1]}")
 
             time.sleep(0.5)
         if "down" in held:
