@@ -29,9 +29,13 @@ class Game:
         self.score = 0           # the arcade reads this for the high scores
         self.game_over = False   # set to True when the round is over
         self.font = pygame.font.Font(None, 48)
-        self.lives = 0
-
+        self.lives = [1, 2, 3]
+        self.lives_int = 3
         self.cards = {}
+        heart = os.path.join(ART_DIR, "heart.png")
+        heart_image = pygame.image.load(heart).convert_alpha()
+        self.heart_image = pygame.transform.smoothscale(
+            heart_image, (50, 66))
 
         for suit in SUIT:
             for waarde, rank in enumerate(RANKS, start=2):
@@ -62,8 +66,8 @@ class Game:
         elif current_value == next_value:
             self.score += 1
         else:
-            if self.lives <= 2:
-                self.lives += 1
+            if len(self.lives) > 0:
+                self.lives.pop()
             else:
                 self.game_over = True
 
@@ -76,8 +80,8 @@ class Game:
         elif current_value == next_value:
             self.score += 1
         else:
-            if self.lives <= 2:
-                self.lives += 1
+            if len(self.lives) > 0:
+                self.lives.pop()
             else:
                 self.game_over = True
 
@@ -95,7 +99,6 @@ class Game:
         if "up" in held:
             self.scoring_higher()
             self.random_card()
-
             time.sleep(0.5)
         if "down" in held:
             self.scoring_lower()
@@ -109,6 +112,9 @@ class Game:
 
         card_image = self.cards[self.current_card]  #playing card
         screen.blit(card_image, (135, 291))
+
+        for i in self.lives:
+            screen.blit(self.heart_image, (290 + i * 60, 20))
 
         img = self.font.render("SCORE %d" % self.score, True, (255, 0, 0))
         screen.blit(img, (20, 20))
