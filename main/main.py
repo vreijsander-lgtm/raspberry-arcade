@@ -713,7 +713,7 @@ class App(ShooterUI, PlatformerUI, FighterUI, GlowbugUI, PulsarUI, TossUI, MoreG
         elif kind == "ok" and idx == len(GAMES):
             self.start_roll()
 
-    # -- RANDOM: the highlight spins over the game cards, slows down and
+    # -- RANDOM: the highlight spins over the game assets, slows down and
     #    stops on a random game, which then starts in single player
     def start_roll(self):
         pick = random.randrange(len(GAMES))
