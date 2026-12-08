@@ -41,9 +41,8 @@ class Game:
                 image = pygame.image.load(path).convert_alpha()
 
                 image = pygame.transform.smoothscale(
-                    image, (144, 192)
+                    image, (270, 378)
                 )
-
                 self.cards[(suit, waarde)] = image
 
         self.deck = [
@@ -85,7 +84,6 @@ class Game:
     def random_card(self):
         self.current_card = self.deck.pop()
 
-
     def update(self, dt, pressed, held):
         """Called 60 times a second.
         dt      = seconds since last time (about 0.016)
@@ -107,9 +105,10 @@ class Game:
     def draw(self, screen):
         """Draw everything on screen (a pygame Surface of 540 x 960).
         No need to update the display yourself - the arcade does that."""
-        screen.fill((0, 255, 0)) #background
+        screen.fill((6, 105, 4)) #background
 
-        card_image = self.cards[self.current_card]
-        screen.blit(card_image, (198, 200))
+        card_image = self.cards[self.current_card]  #playing card
+        screen.blit(card_image, (135, 291))
+
         img = self.font.render("SCORE %d" % self.score, True, (255, 0, 0))
         screen.blit(img, (20, 20))
