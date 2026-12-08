@@ -29,6 +29,7 @@ class Game:
         self.score = 0           # the arcade reads this for the high scores
         self.game_over = False   # set to True when the round is over
         self.font = pygame.font.Font(None, 48)
+        self.lives = 0
 
         self.cards = {}
 
@@ -62,7 +63,10 @@ class Game:
         elif current_value == next_value:
             self.score += 1
         else:
-            self.game_over = True
+            if self.lives <= 2:
+                self.lives += 1
+            else:
+                self.game_over = True
 
     def scoring_higher(self):
         next_value = self.deck[-1][1]
@@ -73,7 +77,10 @@ class Game:
         elif current_value == next_value:
             self.score += 1
         else:
-            self.game_over = True
+            if self.lives <= 2:
+                self.lives += 1
+            else:
+                self.game_over = True
 
     def random_card(self):
         self.current_card = self.deck.pop()
