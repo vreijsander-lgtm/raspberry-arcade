@@ -29,25 +29,14 @@ class Game:
         self.score = 0           # the arcade reads this for the high scores
         self.game_over = False   # set to True when the round is over
         self.font = pygame.font.Font(None, 48)
-        self.lives = [1, 2, 3]
-        self.lives_int = 3
+        self.lives = [3, 2, 1]
         self.cards = {}
         heart = os.path.join(ART_DIR, "heart.png")
         heart_image = pygame.image.load(heart).convert_alpha()
         self.heart_image = pygame.transform.smoothscale(
             heart_image, (50, 66))
 
-        for suit in SUIT:
-            for waarde, rank in enumerate(RANKS, start=2):
-                naam = f"{rank}_of_{suit}.png"
-                path = os.path.join(ART_DIR, naam)
-
-                image = pygame.image.load(path).convert_alpha()
-
-                image = pygame.transform.smoothscale(
-                    image, (270, 378)
-                )
-                self.cards[(suit, waarde)] = image
+        self.cards = {}
 
         self.deck = [
             (suit, value)
@@ -56,6 +45,26 @@ class Game:
         ]
         random.shuffle(self.deck)
         self.current_card = self.deck.pop()
+
+    def get_card_image(self, card):
+        if card not in self.cards:
+            suit, value = card
+            rank = RANKS[value - 2]
+
+            path = os.path.join(
+                ART_DIR,
+                f"{rank}_of_{suit}.png"
+            )
+
+            image = pygame.image.load(path).convert_alpha()
+
+            image = pygame.transform.smoothscale(
+                image, (270, 378)
+            )
+
+            self.cards[card] = image
+
+        return self.cards[card]
 
     def scoring_lower(self):
         next_value = self.deck[-1][1]
@@ -86,7 +95,10 @@ class Game:
                 self.game_over = True
 
     def random_card(self):
-        self.current_card = self.deck.pop()
+        if len(self.deck) > 0:
+            self.current_card = self.deck.pop()
+        else:
+            self.game_over = True
 
     def update(self, dt, pressed, held):
         """Called 60 times a second.
@@ -110,7 +122,7 @@ class Game:
         No need to update the display yourself - the arcade does that."""
         screen.fill((6, 105, 4)) #background
 
-        card_image = self.cards[self.current_card]  #playing card
+        card_image = self.get_card_image(self.current_card)
         screen.blit(card_image, (135, 291))
 
         for i in self.lives:
