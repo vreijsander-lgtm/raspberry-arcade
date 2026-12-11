@@ -32,30 +32,100 @@ need to change anything in the arcade itself.
 
 ## How to add your game
 
+Make and test your game on your own PC **first**. You only need a fork (your own copy on
+GitHub) at the end, when the game works and you want to send it in.
+
+### Step 1: get the arcade on your PC
+
+You need **Python 3** ([python.org](https://www.python.org/downloads/), tick *Add Python to
+PATH* on Windows) and **pygame**:
+
+```
+pip install pygame
+```
+
+Then download the arcade. No GitHub account is needed for this:
+
+- **With git:**
+  ```
+  git clone https://github.com/vreijsander-lgtm/raspberry-arcade.git
+  cd raspberry-arcade
+  ```
+- **Without git:** on the arcade's GitHub page click **Code → Download ZIP** and unpack it.
+  Open a terminal in the unpacked folder.
+
+All commands below are run from that folder (the one with `main/` and `more_games/` in it).
+
+### Step 2: make your game
+
 1. **Copy** the `blip_dash` folder (the example game) and give it your own name, e.g.
    `more_games/space_cat/`. Use letters, numbers and `_` only.
 2. **Edit `game.py`** in your folder and make your game (see the rules below).
    Keep the lines marked `# >>> ARCADE NEEDS THIS`; change everything else.
-3. **Test it** on your own PC (you need Python and pygame):
+
+### Step 3: test it before you send it in
+
+1. **Run the automatic test**, the same one GitHub runs on your pull request:
    ```
    python more_games/check_games.py space_cat
+   ```
+   It checks the safety rules, then loads your game and plays it for a few seconds with
+   random buttons. Fix everything it reports until it says your game is **OK**.
+2. **Play it in the real arcade:**
+   ```
    python main/main.py
    ```
-   The first command checks that your game loads and runs. The second starts the
-   arcade so you can play it (keyboard: arrows, Space = B2, Esc = B1).
-4. **Send it in** with a pull request. You don't need to be added to the project:
-   1. On the arcade's GitHub page, click **Fork** (top right). You now have your own copy.
-   2. Put your game folder in `more_games/` in **your** copy (upload it on the GitHub
-      website with **Add file → Upload files**, or push it with git).
-   3. Click **Contribute → Open pull request**.
+   Your game is at the top of the start screen. Keyboard: arrows to move, **Space** = B2,
+   **Esc** = B1 (pause menu). `Alt+F4` quits. Check that the score counts, that the round
+   ends (game over), and that your name and description fit on the card.
+3. If it crashes you get an **OOPS!** screen; the full error is in `main/game.log`.
 
-   GitHub then tests your game by itself. **If it follows the rules below, it is merged
-   automatically** and every arcade gets your game the next time it starts. If something
-   is wrong, a comment on your pull request says what to fix. Fix it in your copy and the
-   test runs again.
+Only go on when both work. Then the GitHub test will pass too.
 
-   One game per pull request, and you can only change your own game folder. To update
-   your game later, send a new pull request that only changes your own folder.
+### Step 4: make a fork
+
+A fork is your own copy of the arcade on GitHub. You can change it without being added to
+the project.
+
+1. Make a free account on [github.com](https://github.com/) and log in.
+2. Go to the arcade: <https://github.com/vreijsander-lgtm/raspberry-arcade>.
+3. Click **Fork** (top right), then **Create fork**. After a few seconds you are on
+   `github.com/YOUR-NAME/raspberry-arcade`: that is your fork.
+
+### Step 5: put your game in your fork
+
+Pick one way:
+
+- **On the GitHub website (easiest):** in your fork, open the `more_games` folder and click
+  **Add file → Upload files**. Drag your **whole game folder** (e.g. `space_cat`) from your
+  PC into the page, so the files land in `more_games/space_cat/`. Click **Commit changes**.
+- **With git:** if you downloaded the arcade with `git clone`, point it at your fork and
+  push:
+  ```
+  git remote add myfork https://github.com/YOUR-NAME/raspberry-arcade.git
+  git checkout -b space_cat
+  git add more_games/space_cat
+  git commit -m "Add Space Cat"
+  git push myfork space_cat
+  ```
+
+Only add your own game folder. Don't change other files: a pull request that changes
+anything outside your folder is not merged automatically.
+
+### Step 6: open a pull request
+
+1. On your fork's GitHub page, click **Contribute → Open pull request** (or the yellow
+   **Compare & pull request** button that shows up after a push).
+2. Give it a title like *Add Space Cat* and click **Create pull request**.
+
+GitHub then tests your game by itself. **If it follows the rules below, it is merged
+automatically** and every arcade gets your game the next time it starts. If something is
+wrong, a comment on your pull request says what to fix. Fix it in your fork (upload the
+fixed file again, or commit and push) and the test runs again.
+
+One game per pull request, and you can only change your own game folder. To update your
+game later, change it in your fork and send a new pull request that only changes your own
+folder. (First click **Sync fork** on your fork's page so it has the newest arcade.)
 
 ## The rules for `game.py`
 
