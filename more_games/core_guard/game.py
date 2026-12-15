@@ -14,6 +14,14 @@ HOW TO PLAY
     YELLOW STREAK  fast
     ORANGE SWAPPER turns to the next gate's lane halfway (its arrow shows which way)
 
+UPGRADES
+    Now and then a WHITE GIFT flies in. Block it and you get an upgrade
+    (missing a gift doesn't cost a life):
+    WIDE SHIELD    for a few seconds the shield covers 3 sides
+    SLOW TIME      for a few seconds everything moves slower
+    SHOCKWAVE      a charge: press BUTTON 2 to blast away every shot on screen
+    EXTRA LIFE     one more life (5 at most)
+
 HOW THIS FILE IS BUILT
     1. The 4 info lines the arcade shows in its list.
     2. Settings (numbers you can change to make the game easier or harder).
@@ -71,6 +79,14 @@ SMALLEST_GAP = 0.3      # never less than this
 GAP_SHRINK = 0.004      # the gap gets this much shorter per point
 SAME_LANE_GAP = 0.18    # two shots in the same lane stay this far apart
 
+FIRST_GIFT = 10         # the first gift comes at this score
+GIFT_EVERY = (20, 30)   # then one every 20 to 30 points
+WIDE_TIME = 8           # seconds the wide shield lasts
+SLOW_TIME = 6           # seconds slow time lasts
+SLOW_FACTOR = 0.6       # how fast things move during slow time
+MAX_LIVES = 5
+MAX_WAVES = 2           # shockwave charges you can keep
+
 # colours (red, green, blue)
 BACKGROUND = (6, 4, 20)
 CYAN = (60, 240, 255)
@@ -105,6 +121,17 @@ KINDS = {
     "swapper": dict(name="SWAPPER", colour=ORANGE, speed=0.9,  size=12, unlock=40, weight=3,  hits=1,
                     tip="CHANGES LANE: WATCH ITS ARROW"),
 }
+# the gift is not in ORDER: it isn't unlocked like the others, it comes now and then
+KINDS["gift"] = dict(name="GIFT", colour=WHITE, speed=0.8, size=13, unlock=FIRST_GIFT, weight=0,
+                     hits=1, tip="BLOCK IT FOR AN UPGRADE")
+
+UPGRADES = {
+    "wide":  dict(name="WIDE SHIELD", colour=CYAN,   tip="YOUR SHIELD COVERS 3 SIDES"),
+    "slow":  dict(name="SLOW TIME",   colour=PURPLE, tip="EVERYTHING MOVES SLOWER"),
+    "wave":  dict(name="SHOCKWAVE",   colour=YELLOW, tip="PRESS BUTTON 2 TO CLEAR THE SCREEN"),
+    "life":  dict(name="EXTRA LIFE",  colour=GREEN,  tip="ONE MORE LIFE"),
+}
+
 ORDER = ["dart", "heavy", "bouncer", "streak", "swapper"]
 
 # lanes: 0 = up, 1 = right, 2 = down, 3 = left
@@ -186,7 +213,13 @@ class Game:
         self.next_slot = 1.2     # earliest arrival for the next planned shot
         self.unlocked = ["dart"]
         self.must_show = None    # a kind that just unlocked: plan it next
-        self.banner = None       # (kind, time left)
+        self.banner = None       # (title, colour, tip, time left)
+        self.next_gift = FIRST_GIFT
+        self.gift_ready = False  # True = the next planned shot is a gift
+        self.wide_time = 0       # seconds of wide shield left
+        self.slow_time = 0       # seconds of slow time left
+        self.waves = 0           # shockwave charges
+        self.rings = []          # shockwave rings on screen: [radius, colour]
         self.flash = 0           # red flash after losing a life
         self.crash_time = 0
         self.sparks = []         # [x, y, speed_x, speed_y, life, colour]
@@ -206,7 +239,12 @@ class Game:
             if pressed:
                 self.state = "playing"
         elif self.state == "playing":
-            self.now += dt
+            # slow time: the shots' clock runs slower, so the plan stays fair
+            self.now += dt * (SLOW_FACTOR if self.slow_time > 0 else 1)
+            self.wide_time = max(0, self.wide_time - dt)
+            self.slow_time = max(0, self.slow_time - dt)
+            if "button2" in pressed and self.waves > 0:
+                self.shockwave()
             self.plan_shots()
             self.launch_shots()
             self.move_shots()
@@ -216,9 +254,12 @@ class Game:
             if self.crash_time <= 0:
                 self.game_over = True    # >>> ARCADE NEEDS THIS: the round is over
         if self.banner:
-            self.banner = (self.banner[0], self.banner[1] - dt)
-            if self.banner[1] <= 0:
+            self.banner = self.banner[:3] + (self.banner[3] - dt,)
+            if self.banner[3] <= 0:
                 self.banner = None
+        for ring in self.rings:
+            ring[0] += 900 * dt
+        self.rings = [ring for ring in self.rings if ring[0] < GATE_R + 60]
         self.flash = max(0, self.flash - dt)
         self.move_sparks(dt)
 
@@ -250,7 +291,14 @@ class Game:
             if kind not in self.unlocked and self.score >= KINDS[kind]["unlock"]:
                 self.unlocked.append(kind)
                 self.must_show = kind
-                self.banner = (kind, 3.0)
+                self.show_banner("NEW: " + KINDS[kind]["name"], KINDS[kind]["colour"],
+                                 KINDS[kind]["tip"])
+        if self.score >= self.next_gift:
+            self.gift_ready = True
+            self.next_gift += random.randint(*GIFT_EVERY)
+
+    def show_banner(self, title, colour, tip):
+        self.banner = (title, colour, tip, 3.0)
 
     # --- planning: every shot gets a fixed arrival time ---------------
     def plan_shots(self):
@@ -258,6 +306,9 @@ class Game:
             self.plan_one()
 
     def pick_kind(self):
+        if self.gift_ready:
+            self.gift_ready = False
+            return "gift"
         if self.must_show:
             kind, self.must_show = self.must_show, None
             return kind
@@ -304,16 +355,27 @@ class Game:
         for shot in self.shots[:]:
             if self.now < shot.due:
                 continue
-            if shot.lane == self.shield:
+            if self.covers(shot.lane):
                 self.block(shot)
             elif self.now >= shot.due + shot.hit_time():
                 self.shots.remove(shot)
+                if shot.kind == "gift":      # a missed gift just pops
+                    self.make_sparks(CX, CY, 10, WHITE)
+                    continue
                 self.lose_life(shot)
                 if self.state != "playing":
                     return
 
+    def covers(self, lane):
+        """Does the shield block this lane? (wide shield: all but the back)"""
+        if self.wide_time > 0:
+            return lane != (self.shield + 2) % 4
+        return lane == self.shield
+
     def block(self, shot):
         self.score += 1
+        if shot.kind == "gift":
+            self.give_upgrade()
         shot.hits_left -= 1
         x, y = spot(lane_angle(shot.lane), SHIELD_R + 6)
         self.make_sparks(x, y, 12, shot.info["colour"])
@@ -324,6 +386,38 @@ class Game:
             shot.due += shot.bounce_time()
         else:
             self.shots.remove(shot)
+
+    def give_upgrade(self):
+        choices = ["wide", "slow"]
+        if self.waves < MAX_WAVES:
+            choices.append("wave")
+        if self.lives < MAX_LIVES:
+            choices += ["life"] * (2 if self.lives == 1 else 1)
+        upgrade = random.choice(choices)
+        if upgrade == "wide":
+            self.wide_time = WIDE_TIME
+        elif upgrade == "slow":
+            self.slow_time = SLOW_TIME
+        elif upgrade == "wave":
+            self.waves += 1
+        else:
+            self.lives += 1
+        info = UPGRADES[upgrade]
+        self.show_banner(info["name"], info["colour"], info["tip"])
+        self.make_sparks(CX, CY, 24, info["colour"], power=320)
+
+    def shockwave(self):
+        """Button 2: every shot on screen is blasted away, 1 point each."""
+        self.waves -= 1
+        self.rings.append([SHIELD_R, YELLOW])
+        self.rings.append([SHIELD_R - 40, WHITE])
+        for shot in self.shots:
+            x, y = spot(*shot.where(self.now))
+            self.make_sparks(x, y, 10, shot.info["colour"], power=240)
+            if shot.kind == "gift":
+                self.give_upgrade()
+            self.score += 1
+        self.shots = []
 
     def lose_life(self, shot):
         self.lives -= 1
@@ -364,16 +458,21 @@ class Game:
             self.draw_core(screen)
         for x, y, _, _, life, colour in self.sparks:
             pygame.draw.circle(screen, colour, (int(x), int(y)), max(1, int(life * 6)))
+        for radius, colour in self.rings:
+            if radius > 0:
+                pygame.draw.circle(screen, colour, (CX, CY), int(radius), 4)
         if self.flash > 0:
             pygame.draw.rect(screen, RED, (0, 0, W, H), int(self.flash * 40) + 1)
+        elif self.slow_time > 0:
+            pygame.draw.rect(screen, dim(PURPLE, 0.7), (0, 0, W, H), 6)
 
         self.write(screen, self.big_font, str(self.score), WHITE, 95, glow=PINK)
         self.write(screen, self.small_font, SCORE_NAME, dim(WHITE, 0.6), 150)
         if self.banner:
-            info = KINDS[self.banner[0]]
-            if int(self.banner[1] * 4) % 2 == 0 or self.banner[1] < 2:
-                self.write(screen, self.font, "NEW: " + info["name"], info["colour"], 192)
-            self.write(screen, self.small_font, info["tip"], WHITE, 222)
+            title, colour, tip, left = self.banner
+            if int(left * 4) % 2 == 0 or left < 2:
+                self.write(screen, self.font, title, colour, 192)
+            self.write(screen, self.small_font, tip, WHITE, 222)
         self.draw_bottom(screen)
         if self.state == "ready":
             self.draw_help(screen)
@@ -432,15 +531,19 @@ class Game:
 
     def draw_shield(self, screen):
         angle = lane_angle(self.shield)
+        reach = 0.8
+        if self.wide_time > 0:
+            reach = 0.8 + math.pi / 2       # covers the two side lanes too
+            if self.wide_time < 2 and int(self.wide_time * 8) % 2 == 0:
+                reach = 0.8                 # blinks when it is about to run out
+        steps = 13 if reach < 1 else 33
         for width, colour in ((16, dim(CYAN, 0.3)), (8, CYAN), (3, WHITE)):
             inner, outer = SHIELD_R - width / 2, SHIELD_R + width / 2
             points = []
-            for i in range(13):
-                a = angle - 0.8 + 1.6 * i / 12
-                points.append(spot(a, outer))
-            for i in range(12, -1, -1):
-                a = angle - 0.8 + 1.6 * i / 12
-                points.append(spot(a, inner))
+            for i in range(steps):
+                points.append(spot(angle - reach + 2 * reach * i / (steps - 1), outer))
+            for i in range(steps - 1, -1, -1):
+                points.append(spot(angle - reach + 2 * reach * i / (steps - 1), inner))
             pygame.draw.polygon(screen, colour, points)
 
     def draw_shot(self, screen, shot):
@@ -477,6 +580,16 @@ class Game:
                 (x + px * size * 0.7, y + py * size * 0.7),
                 (x - ix * size * 1.5, y - iy * size * 1.5),
                 (x - px * size * 0.7, y - py * size * 0.7)])
+        elif shot.kind == "gift":
+            spin = self.time * 3
+            star = []
+            for i in range(10):
+                r = size + 3 if i % 2 == 0 else size * 0.45
+                a = spin + i * math.pi / 5
+                star.append((x + math.cos(a) * r, y + math.sin(a) * r))
+            pygame.draw.circle(screen, dim(CYAN, 0.5), (int(x), int(y)), size + 10, 2)
+            pygame.draw.polygon(screen, WHITE, star)
+            pygame.draw.polygon(screen, CYAN, star, 2)
         elif shot.kind == "swapper":
             points = [(x + ix * size, y + iy * size), (x + px * size, y + py * size),
                       (x - ix * size, y - iy * size), (x - px * size, y - py * size)]
@@ -495,13 +608,25 @@ class Game:
         if self.state == "ready":
             return
         # lives
-        for i in range(LIVES):
-            x = CX + (i - (LIVES - 1) / 2) * 40
+        slots = max(LIVES, self.lives)
+        for i in range(slots):
+            x = CX + (i - (slots - 1) / 2) * 40
             if i < self.lives:
                 pygame.draw.circle(screen, dim(CYAN, 0.3), (int(x), 800), 15)
                 pygame.draw.circle(screen, CYAN, (int(x), 800), 10)
             else:
                 pygame.draw.circle(screen, (50, 40, 80), (int(x), 800), 10, 2)
+        # upgrades you have right now
+        parts = []
+        if self.wide_time > 0:
+            parts.append(("WIDE %d" % math.ceil(self.wide_time), CYAN))
+        if self.slow_time > 0:
+            parts.append(("SLOW %d" % math.ceil(self.slow_time), PURPLE))
+        if self.waves:
+            parts.append(("B2 WAVE x%d" % self.waves, YELLOW))
+        for i, (text, colour) in enumerate(parts):
+            x = W / 2 + (i - (len(parts) - 1) / 2) * 150
+            self.write(screen, self.small_font, text, colour, 832, x=int(x))
         # which shots you have seen so far
         count = len(self.unlocked)
         for i, kind in enumerate(self.unlocked):
