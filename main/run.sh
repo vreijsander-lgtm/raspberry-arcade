@@ -50,39 +50,52 @@ sys.exit(0 if json.load(open("config.json")).get("auto_update", True) is False e
     fi
 }
 
-# The host Pi uses its Wi-Fi for the arcade network, so without a network
-# cable it has no internet for updates. Then, at start-up only, it switches the
-# arcade Wi-Fi off for a moment, lets the Pi join your normal Wi-Fi (the one it
-# was installed with), gets the update, and switches the arcade Wi-Fi back on.
-HOST_BORROWED=""
-host_borrow_wifi() {
-    local con waited=0
+# The arcade's own Wi-Fi (made by the host Pi) only has internet when the host
+# has a network cable. So at start-up, when there is no internet: switch the
+# arcade Wi-Fi off for a moment, let the Pi join your normal Wi-Fi (the one it
+# was installed with), get the update, and switch the arcade Wi-Fi back on.
+# - host Pi: its hotspot is switched off for a moment
+# - arcade Pi: it leaves the host's Wi-Fi for a moment
+BORROWED=""
+borrow_wifi() {
+    local con waited=0 nm="nmcli" cons
     command -v nmcli >/dev/null 2>&1 || return 0
-    sudo -n true 2>/dev/null || return 0
     [ -d ../.git ] || return 0
     if [ -f config.json ] && python3 -c 'import json, sys
 sys.exit(0 if json.load(open("config.json")).get("auto_update", True) is False else 1)' 2>/dev/null; then
         return 0
     fi
+    if ! nmcli general permissions 2>/dev/null | grep -q "settings.modify.system.*yes"; then
+        sudo -n true 2>/dev/null || return 0
+        nm="sudo -n nmcli"
+    fi
+    if [ "$1" = "--host" ]; then
+        cons="ict-academie-arcade-hotspot nova-arcade-hotspot"
+    else
+        cons="ict-academie-arcade nova-arcade"
+    fi
     while ! getent hosts github.com >/dev/null 2>&1 && [ "$waited" -lt 10 ]; do
         sleep 1
         waited=$((waited + 1))
     done
-    getent hosts github.com >/dev/null 2>&1 && return 0          # cable: internet already
-    for con in ict-academie-arcade-hotspot nova-arcade-hotspot; do
+    getent hosts github.com >/dev/null 2>&1 && return 0          # internet already
+    for con in $cons; do
         if nmcli -t -f NAME connection show --active 2>/dev/null | grep -qx "$con"; then
-            echo "Host: no internet - borrowing the Wi-Fi for a moment to get updates..."
-            sudo -n nmcli connection down "$con" >/dev/null 2>&1 && HOST_BORROWED="$con"
+            echo "No internet on the arcade Wi-Fi - using the normal Wi-Fi for a moment to get updates..."
+            $nm connection down "$con" >/dev/null 2>&1 && BORROWED="$con"
             return 0
         fi
     done
 }
-host_give_back_wifi() {
-    [ -n "$HOST_BORROWED" ] || return 0
-    if sudo -n nmcli connection up "$HOST_BORROWED" >/dev/null 2>&1; then
-        echo "Host: arcade Wi-Fi is back on."
+give_back_wifi() {
+    local nm="nmcli"
+    [ -n "$BORROWED" ] || return 0
+    nmcli general permissions 2>/dev/null | grep -q "settings.modify.system.*yes" \
+        || nm="sudo -n nmcli"
+    if timeout 40 $nm connection up "$BORROWED" >/dev/null 2>&1; then
+        echo "Arcade Wi-Fi is back on."
     else
-        echo "Host: could not switch the arcade Wi-Fi back on."
+        echo "Could not switch the arcade Wi-Fi back on."
     fi
 }
 
@@ -95,11 +108,9 @@ main() {
     fi
     # What the update did is kept in update.log (handy to see if it worked).
     : > update.log
-    if [ "$1" = "--host" ]; then
-        host_borrow_wifi >> update.log 2>&1     # (no pipe: it has to set HOST_BORROWED)
-    fi
+    borrow_wifi "$1" >> update.log 2>&1     # (no pipe: it has to set BORROWED)
     update_from_github 2>&1 | tee -a update.log
-    host_give_back_wifi 2>&1 | tee -a update.log
+    give_back_wifi 2>&1 | tee -a update.log
     # Arcade Pis: remember the arcade's own Wi-Fi (made by the host Pi, see
     # host/README.md), so they join it by themselves. The host Pi skips this.
     if [ "$1" != "--host" ] && [ -f join_arcade_wifi.sh ]; then

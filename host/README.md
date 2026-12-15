@@ -53,6 +53,9 @@ Every arcade Pi saves the arcade Wi-Fi by itself the next time it starts with in
 - **Host switched on later?** A running arcade looks for the host's Wi-Fi every 45 seconds,
   and right away when you open **MULTIPLAYER → JOIN A GAME**, and switches to it by itself.
   You never pick the network by hand. (It never switches in the middle of a multiplayer game.)
+- **Updates:** without a cable in the host, its Wi-Fi has no internet. So at start-up an
+  arcade on the host's Wi-Fi leaves it for a moment, gets the update over your normal Wi-Fi
+  and comes back (like the host does).
 - **Host off?** The arcade stays on its normal Wi-Fi, so playing alone and PLAY WITHOUT HOST
   still work. When the host goes off, the arcade goes back to its normal Wi-Fi by itself.
 
