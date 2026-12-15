@@ -31,7 +31,7 @@ CHOOSE YOUR GAME
   HOGER-LAGER      by Finn Blokker     <- games made by students, at the top
   NIGHT HOP        by Johan
   MORE GAMES       by Sander           <- a folder: Tetris, Space Shooter, Pulsar,
-                                          Star Toss and the example game Blip Dash
+                                          Star Toss, Core Guard and the example game Blip Dash
 RANDOM GAME                            <- any game, also the ones in the folder
 ```
 
@@ -47,7 +47,7 @@ keyboard: numbers on top, then QWERTYUIOP, ASDFGHJKL, ZXCVBNM), with SPACE, DEL 
 Anyone can add their own game: put a folder with a `game.py` in
 [`more_games/`](more_games/) and it gets its own card at the top of the start screen of
 every arcade, with the maker's name on it and its own top 10. (Games with `AUTHOR`
-`"ICT ACADEMIE"` or `"SANDER"`, like the example Blip Dash, go in the MORE GAMES folder.)
+`"ICT ACADEMIE"` or `"SANDER"`, like the example Blip Dash and Core Guard, go in the MORE GAMES folder.)
 The list scrolls when there are more games than fit on the screen. The Pis pick it up the next time they start.
 See [more_games/README.md](more_games/README.md) for how to make one.
 
@@ -56,6 +56,7 @@ Student games on the arcade now:
 | Game | Made by | What it is |
 |------|---------|------------|
 | **Blip Dash** | ICT Academie (the example game to copy) | Hop with B2 through the gaps; slide the green gates out of the way with the stick. |
+| **Core Guard** | ICT Academie | Turn a shield around your core with the stick and block the shots from four gates. New enemies keep coming: bouncers to block twice, chargers that dash, phantoms that fade out, splitters that break into shards. 3 lives. |
 | **Hoger-Lager** | Finn Blokker | Is the next card higher or lower? Stick up or down. |
 | **Night Hop** | Johan | A fox hops up through a city at night: dodge cars, trams and trains, ride logs and boats, and stay ahead of the dark. |
 
