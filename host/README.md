@@ -47,11 +47,13 @@ Every arcade Pi saves the arcade Wi-Fi by itself the next time it starts with in
 (after it gets this version from GitHub). After that:
 
 - **Host switched on?** The arcade joins **ICT-ACADEMIE-ARCADE** by itself when it starts.
+- **Host switched on later?** A running arcade looks for the host's Wi-Fi every 45 seconds,
+  and right away when you open **MULTIPLAYER → JOIN A GAME**, and switches to it by itself.
+  You never pick the network by hand. (It never switches in the middle of a multiplayer game.)
 - **Host off?** The arcade stays on its normal Wi-Fi, so playing alone and PLAY WITHOUT HOST
-  still work.
+  still work. When the host goes off, the arcade goes back to its normal Wi-Fi by itself.
 
-Is the arcade already running when you switch the host on? Restart the arcade so it switches
-over. To keep one arcade off the arcade Wi-Fi, put `"arcade_wifi": false` in its
+To keep one arcade off the arcade Wi-Fi, put `"arcade_wifi": false` in its
 `main/config.json`.
 
 ## Playing

@@ -1,7 +1,9 @@
 #!/bin/bash
 # Makes this arcade Pi join the arcade's own Wi-Fi (made by the host Pi) by
-# itself. run.sh calls this every time the arcade starts, so you never have to
-# do anything: no typing Wi-Fi passwords on the Pi.
+# itself. run.sh calls this every time the arcade starts, and while the arcade
+# runs, arcade_wifi.py calls it every 45 s (and when you open JOIN A GAME), so a
+# host that is switched on later is joined too. You never have to do anything:
+# no picking the network or typing Wi-Fi passwords on the Pi.
 #
 # - Saves the network from ../host/network.conf (again only if it changed).
 # - Is the arcade Wi-Fi around and are we not on it yet? Then it switches to it.

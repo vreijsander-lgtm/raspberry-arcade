@@ -41,6 +41,7 @@ from title_ui import TitleUI, ARCADE_NAME, HUD_LABEL, MEDALS, NEON_CYAN, NEON_PI
 from tetris import Tetris, BOARD_X, BOARD_Y, CELL, COLORS, COLS, DAS_DELAY, DAS_RATE, MAX_SCORES, MAX_START_LEVEL, NAME_CHARS, NAME_LEN, ROTATIONS, ROWS
 from name_filter import is_allowed
 from shared_scores import ScoreSync
+from arcade_wifi import WifiWatcher
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 CONFIG_PATH = os.path.join(BASE_DIR, "config.json")
@@ -554,6 +555,12 @@ class App(ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
         self.mp_ranking = []
         self.mp_self = False              # "play without host": this Pi hosts AND plays
         self.mp_coop = False              # this round is Space Shooter CO-OP
+        # arcade Pis switch to the host's Wi-Fi by themselves when it shows up
+        # (never in the middle of a multiplayer game); the host Pi makes that Wi-Fi
+        self.wifi = None
+        if not HOST_MODE:
+            self.wifi = WifiWatcher(lambda: self.host is not None or self.client is not None)
+            self.wifi.start()
 
     # -- display
     def apply_display(self):
@@ -677,6 +684,8 @@ class App(ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
     def shutdown(self):
         if self.sync:
             self.sync.stop()
+        if self.wifi:
+            self.wifi.stop()
         self.stop_finder()
         self.stop_hosting()
         self.leave_client()
@@ -1068,6 +1077,8 @@ class App(ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
 
     # -- joining (playing Pi)
     def start_joining(self):
+        if self.wifi:
+            self.wifi.check_now()         # host just switched on? join its Wi-Fi now
         self.stop_finder()
         self.finder = mp.Finder()
         self.finder.start()
