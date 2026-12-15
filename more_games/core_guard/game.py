@@ -27,6 +27,7 @@ HOW THIS FILE IS BUILT
     2. Settings (numbers you can change to make the game easier or harder).
     3. The kinds of shot and a Shot class.
     4. The Game class: __init__ (start), update (move things), draw (paint).
+    5. Drawing helpers for the neon glow.
 
     Every line marked  # >>> ARCADE NEEDS THIS  is something the arcade looks for.
 
@@ -88,7 +89,6 @@ MAX_LIVES = 5
 MAX_WAVES = 2           # shockwave charges you can keep
 
 # colours (red, green, blue)
-BACKGROUND = (6, 4, 20)
 CYAN = (60, 240, 255)
 PINK = (255, 60, 170)
 PURPLE = (170, 90, 255)
@@ -223,6 +223,13 @@ class Game:
         self.flash = 0           # red flash after losing a life
         self.crash_time = 0
         self.sparks = []         # [x, y, speed_x, speed_y, life, colour]
+        self.pops = []           # rings where a shot was blocked: [x, y, age, colour]
+        self.shake = 0           # screen shake after a hit
+        self.score_pop = 0       # the score glows brighter for a moment after a block
+        self.shield_look = lane_angle(0)   # where the shield is drawn (turns smoothly)
+        self.canvas = pygame.Surface((W, H))
+        self.stars = [(random.uniform(0, W), random.uniform(0, H), random.uniform(0, math.tau))
+                      for _ in range(80)]
 
         self.big_font = pygame.font.Font(None, 120)
         self.title_font = pygame.font.Font(None, 64)
@@ -261,6 +268,17 @@ class Game:
             ring[0] += 900 * dt
         self.rings = [ring for ring in self.rings if ring[0] < GATE_R + 60]
         self.flash = max(0, self.flash - dt)
+        self.animate(dt)
+
+    def animate(self, dt):
+        """Things that only change the look, not the game."""
+        self.shake = max(0, self.shake - dt)
+        self.score_pop = max(0, self.score_pop - dt * 4)
+        turn = (lane_angle(self.shield) - self.shield_look + math.pi) % math.tau - math.pi
+        self.shield_look += turn * min(1, dt * 35)
+        for pop in self.pops:
+            pop[2] += dt
+        self.pops = [pop for pop in self.pops if pop[2] < 0.25]
         self.move_sparks(dt)
 
     def steer(self, pressed, held):
@@ -378,8 +396,10 @@ class Game:
             self.give_upgrade()
         shot.hits_left -= 1
         x, y = spot(lane_angle(shot.lane), SHIELD_R + 6)
-        self.make_sparks(x, y, 12, shot.info["colour"])
-        self.make_sparks(x, y, 5, CYAN)
+        self.make_sparks(x, y, 10, shot.info["colour"])
+        self.make_sparks(x, y, 4, CYAN)
+        self.pops.append([x, y, 0, shot.info["colour"]])
+        self.score_pop = 1
         if shot.hits_left > 0:
             # bounce back out, as if it was blocked right on time (keeps the plan exact)
             shot.out_since = shot.due
@@ -422,10 +442,12 @@ class Game:
     def lose_life(self, shot):
         self.lives -= 1
         self.flash = 0.35
+        self.shake = 0.35
         self.make_sparks(CX, CY, 20, shot.info["colour"], power=300)
         if self.lives <= 0:
             self.state = "crashed"
             self.crash_time = 1.5
+            self.shake = 0.8
             for colour in (CYAN, PINK, YELLOW, WHITE):
                 self.make_sparks(CX, CY, 14, colour, power=480)
 
@@ -449,160 +471,167 @@ class Game:
     # >>> ARCADE NEEDS THIS: draw() paints one picture on the screen.
     # ------------------------------------------------------------------
     def draw(self, screen):
-        screen.fill(BACKGROUND)
-        self.draw_arena(screen)
+        # while the screen shakes we paint on our own canvas and move it a bit
+        canvas = self.canvas if self.shake > 0 else screen
+        canvas.blit(background(), (0, 0))
+        self.draw_stars(canvas)
+        self.draw_arena(canvas)
         for shot in self.shots:
-            self.draw_shot(screen, shot)
-        if self.state != "crashed":
-            self.draw_shield(screen)
-            self.draw_core(screen)
-        for x, y, _, _, life, colour in self.sparks:
-            pygame.draw.circle(screen, colour, (int(x), int(y)), max(1, int(life * 6)))
+            self.draw_shot(canvas, shot)
+        for x, y, age, colour in self.pops:
+            pygame.draw.circle(canvas, colour, (int(x), int(y)), int(8 + age * 170), 3)
         for radius, colour in self.rings:
             if radius > 0:
-                pygame.draw.circle(screen, colour, (CX, CY), int(radius), 4)
-        if self.flash > 0:
-            pygame.draw.rect(screen, RED, (0, 0, W, H), int(self.flash * 40) + 1)
-        elif self.slow_time > 0:
-            pygame.draw.rect(screen, dim(PURPLE, 0.7), (0, 0, W, H), 6)
+                glow(canvas, dim(colour, 0.5), (CX, CY - radius), 40)
+                pygame.draw.circle(canvas, colour, (CX, CY), int(radius), 5)
+                pygame.draw.circle(canvas, WHITE, (CX, CY), int(radius), 1)
+        if self.state != "crashed":
+            self.draw_shield(canvas)
+            self.draw_core(canvas)
+        for x, y, _, _, life, colour in self.sparks:
+            glow(canvas, dim(colour, 0.7), (x, y), 6 + life * 14)
+            pygame.draw.circle(canvas, WHITE, (int(x), int(y)), 1 + int(life * 2))
+        if canvas is not screen:
+            screen.fill((0, 0, 0))
+            power = self.shake * 26
+            screen.blit(canvas, (random.uniform(-power, power), random.uniform(-power, power)))
 
-        self.write(screen, self.big_font, str(self.score), WHITE, 95, glow=PINK)
-        self.write(screen, self.small_font, SCORE_NAME, dim(WHITE, 0.6), 150)
+        if self.flash > 0:
+            light = self.flash / 0.35
+            screen.fill((int(55 * light), 0, int(14 * light)), special_flags=pygame.BLEND_RGB_ADD)
+        elif self.slow_time > 0:
+            screen.fill((12, 0, 24), special_flags=pygame.BLEND_RGB_ADD)
+            pygame.draw.rect(screen, PURPLE, (0, 0, W, H), 3)
+
+        self.draw_score(screen)
         if self.banner:
             title, colour, tip, left = self.banner
             if int(left * 4) % 2 == 0 or left < 2:
                 self.write(screen, self.font, title, colour, 192)
-            self.write(screen, self.small_font, tip, WHITE, 222)
+            self.write(screen, self.small_font, tip, WHITE, 222, halo=False)
         self.draw_bottom(screen)
         if self.state == "ready":
             self.draw_help(screen)
 
     def draw_help(self, screen):
-        self.write(screen, self.title_font, "CORE GUARD", CYAN, 205, glow=PURPLE)
+        self.write(screen, self.title_font, "CORE GUARD", CYAN, 205)
         if int(self.time * 2) % 2 == 0:
             self.write(screen, self.font, "PRESS ANY BUTTON", YELLOW, 790)
-        self.write(screen, self.small_font, "STICK TURNS YOUR SHIELD", WHITE, 830)
-        self.write(screen, self.small_font, "BLOCK THE SHOTS FROM THE 4 GATES", WHITE, 858)
+        self.write(screen, self.small_font, "STICK TURNS YOUR SHIELD", WHITE, 830, halo=False)
+        self.write(screen, self.small_font, "BLOCK THE SHOTS FROM THE 4 GATES", WHITE, 858, halo=False)
 
-    def write(self, screen, font, text, colour, y, glow=None, x=W // 2):
-        if glow:
-            shadow = font.render(text, True, glow)
-            for dx, dy in ((-3, 0), (3, 0), (0, -3), (0, 3)):
-                screen.blit(shadow, shadow.get_rect(center=(x + dx, y + dy)))
-        image = font.render(text, True, colour)
+    def write(self, screen, font, text, colour, y, halo=True, x=W // 2):
+        """Neon text in the middle of the screen at height y (with a soft glow)."""
+        image, shine = neon_text(font, text, colour)
+        if halo:
+            screen.blit(shine, shine.get_rect(center=(x, y)), special_flags=pygame.BLEND_RGB_ADD)
         screen.blit(image, image.get_rect(center=(x, y)))
 
+    def draw_score(self, screen):
+        image, shine = neon_text(self.big_font, str(self.score), WHITE, PINK)
+        # just after a block the glow flares up for a moment
+        for _ in range(1 + int(self.score_pop * 2.5)):
+            screen.blit(shine, shine.get_rect(center=(W // 2, 95)), special_flags=pygame.BLEND_RGB_ADD)
+        screen.blit(image, image.get_rect(center=(W // 2, 95)))
+        self.write(screen, self.small_font, SCORE_NAME, dim(WHITE, 0.55), 152, halo=False)
+
+    def draw_stars(self, screen):
+        for x, y, phase in self.stars:
+            light = int(70 + 60 * math.sin(self.time * 2 + phase))
+            screen.set_at((int(x), int(y)), (light, light, min(255, light + 60)))
+
     def draw_arena(self, screen):
-        # a faint grid
-        for x in range(0, W + 1, 45):
-            pygame.draw.line(screen, (16, 10, 40), (x, 0), (x, H))
-        for y in range(5, H, 45):
-            pygame.draw.line(screen, (16, 10, 40), (0, y), (W, y))
-        # the arena ring, slowly turning dashes
-        for i in range(48):
-            a = i * math.tau / 48 + self.time * 0.15
-            pygame.draw.arc(screen, (60, 30, 110),
-                            (CX - GATE_R, CY - GATE_R, GATE_R * 2, GATE_R * 2), a, a + 0.07, 2)
+        # the shield's orbit and the outer ring with three turning pieces
+        pygame.draw.circle(screen, (26, 40, 80), (CX, CY), SHIELD_R, 1)
+        pygame.draw.circle(screen, (46, 26, 92), (CX, CY), GATE_R, 2)
+        for i in range(3):
+            a = self.time * 0.35 + i * math.tau / 3
+            pygame.draw.lines(screen, (120, 70, 220), False, arc_points(a, a + 0.55, GATE_R, 8), 3)
         # which gates are about to fire, and in what colour
         warning = {}
         for leave, shot in self.pending:
             if leave - WARN_TIME <= self.now:
                 warning[shot.start_lane] = shot.info["colour"]
         for lane in range(4):
-            angle = lane_angle(lane)
-            colour = warning.get(lane)
-            pygame.draw.line(screen, dim(colour, 0.35) if colour else (30, 20, 60),
-                             spot(angle, SHIELD_R + 14), spot(angle, GATE_R), 3 if colour else 2)
-            gate = spot(angle, GATE_R)
-            if colour:
-                pulse = 4 + int(abs(math.sin(self.time * 14)) * 5)
-                pygame.draw.circle(screen, dim(colour, 0.4), (int(gate[0]), int(gate[1])), 22 + pulse)
-                pygame.draw.circle(screen, colour, (int(gate[0]), int(gate[1])), 18, 4)
-            else:
-                pygame.draw.circle(screen, (40, 25, 80), (int(gate[0]), int(gate[1])), 18, 3)
+            self.draw_lane(screen, lane, warning.get(lane))
+
+    def draw_lane(self, screen, lane, colour):
+        angle = lane_angle(lane)
+        ix, iy = -math.cos(angle), -math.sin(angle)     # pointing inward
+        px, py = -iy, ix                                 # sideways
+        rail = dim(colour, 0.55) if colour else (38, 24, 78)
+        near, far = spot(angle, SHIELD_R + 24), spot(angle, GATE_R - 28)
+        for side in (-8, 8):
+            pygame.draw.aaline(screen, rail, (near[0] + px * side, near[1] + py * side),
+                               (far[0] + px * side, far[1] + py * side))
+        gx, gy = spot(angle, GATE_R)
+        if colour:
+            # chevrons run down the lane: "something is coming here!"
+            for k in range(4):
+                d = GATE_R - 34 - (self.time * 300 + k * 44) % 176
+                cx, cy = spot(angle, d)
+                pygame.draw.lines(screen, colour, False, [
+                    (cx - ix * 4 + px * 9, cy - iy * 4 + py * 9), (cx + ix * 5, cy + iy * 5),
+                    (cx - ix * 4 - px * 9, cy - iy * 4 - py * 9)], 3)
+            pulse = abs(math.sin(self.time * 12))
+            glow(screen, dim(colour, 0.75), (gx, gy), 60)
+            pygame.draw.circle(screen, dim(colour, 0.3), (int(gx), int(gy)), 19)
+            pygame.draw.circle(screen, colour, (int(gx), int(gy)), 19, 3)
+            pygame.draw.circle(screen, WHITE, (int(gx), int(gy)), int(4 + pulse * 6))
+        else:
+            pygame.draw.circle(screen, (12, 7, 30), (int(gx), int(gy)), 19)
+            pygame.draw.circle(screen, (70, 40, 130), (int(gx), int(gy)), 19, 2)
+        spin = self.time * (4 if colour else 0.8)
+        for i in range(3):
+            a = spin + i * math.tau / 3
+            points = [(gx + math.cos(a + j * 0.2) * 24, gy + math.sin(a + j * 0.2) * 24) for j in range(5)]
+            pygame.draw.lines(screen, colour or (110, 70, 200), False, points, 2)
 
     def draw_core(self, screen):
-        pulse = math.sin(self.time * 5) * 3
         colour = RED if self.flash > 0 else CYAN
-        pygame.draw.circle(screen, dim(colour, 0.25), (CX, CY), int(CORE_R + 10 + pulse))
-        pygame.draw.circle(screen, (15, 40, 70), (CX, CY), CORE_R)
-        pygame.draw.circle(screen, colour, (CX, CY), CORE_R, 3)
-        pygame.draw.circle(screen, WHITE, (CX, CY), int(9 + pulse / 2))
+        pulse = math.sin(self.time * 4)
+        glow(screen, dim(colour, 0.5), (CX, CY), 84 + pulse * 6)
+        pygame.draw.circle(screen, (8, 22, 42), (CX, CY), CORE_R)
+        for i in range(3):
+            a = -self.time * 2.2 + i * math.tau / 3
+            pygame.draw.lines(screen, colour, False, arc_points(a, a + 1.4, CORE_R - 3, 8), 3)
+        glow(screen, (160, 200, 230), (CX, CY), 24)
+        pygame.draw.circle(screen, WHITE, (CX, CY), int(7 + pulse * 1.5))
 
     def draw_shield(self, screen):
-        angle = lane_angle(self.shield)
+        angle = self.shield_look
         reach = 0.8
         if self.wide_time > 0:
             reach = 0.8 + math.pi / 2       # covers the two side lanes too
             if self.wide_time < 2 and int(self.wide_time * 8) % 2 == 0:
                 reach = 0.8                 # blinks when it is about to run out
-        steps = 13 if reach < 1 else 33
-        for width, colour in ((16, dim(CYAN, 0.3)), (8, CYAN), (3, WHITE)):
-            inner, outer = SHIELD_R - width / 2, SHIELD_R + width / 2
-            points = []
-            for i in range(steps):
-                points.append(spot(angle - reach + 2 * reach * i / (steps - 1), outer))
-            for i in range(steps - 1, -1, -1):
-                points.append(spot(angle - reach + 2 * reach * i / (steps - 1), inner))
-            pygame.draw.polygon(screen, colour, points)
+        steps = 8 if reach < 1 else 22
+        for i in range(steps + 1):
+            glow(screen, (8, 52, 66), spot(angle - reach + 2 * reach * i / steps, SHIELD_R), 30)
+        outer = arc_points(angle - reach, angle + reach, SHIELD_R + 5, steps * 2)
+        inner = arc_points(angle + reach, angle - reach, SHIELD_R - 5, steps * 2)
+        pygame.draw.polygon(screen, CYAN, outer + inner)
+        pygame.draw.lines(screen, WHITE, False, arc_points(angle - reach, angle + reach, SHIELD_R, steps * 2), 3)
+        for end in (angle - reach, angle + reach):
+            x, y = spot(end, SHIELD_R)
+            pygame.draw.circle(screen, WHITE, (int(x), int(y)), 6)
 
     def draw_shot(self, screen, shot):
         angle, dist = shot.where(self.now)
         if dist > GATE_R + 2:
             return
-        x, y = spot(angle, dist)
         colour = shot.info["colour"]
-        size = shot.size
-        ix, iy = -math.cos(angle), -math.sin(angle)     # pointing inward
-        px, py = -iy, ix                                 # sideways
-        pygame.draw.circle(screen, dim(colour, 0.3), (int(x), int(y)), size + 7)
-        if shot.kind == "dart":
-            pygame.draw.polygon(screen, colour, [
-                (x + ix * size * 1.5, y + iy * size * 1.5),
-                (x - ix * size + px * size, y - iy * size + py * size),
-                (x - ix * size * 0.4, y - iy * size * 0.4),
-                (x - ix * size - px * size, y - iy * size - py * size)])
-        elif shot.kind == "heavy":
-            pygame.draw.circle(screen, (40, 15, 70), (int(x), int(y)), size)
-            pygame.draw.circle(screen, colour, (int(x), int(y)), size, 4)
-            pygame.draw.circle(screen, colour, (int(x), int(y)), size // 2, 3)
-        elif shot.kind == "bouncer":
-            pygame.draw.circle(screen, (10, 50, 30), (int(x), int(y)), size)
-            pygame.draw.circle(screen, colour, (int(x), int(y)), size, 3)
-            for i in range(shot.hits_left):                 # one dot per block still needed
-                offset = (i - (shot.hits_left - 1) / 2) * 9
-                pygame.draw.circle(screen, WHITE, (int(x + px * offset), int(y + py * offset)), 3)
-        elif shot.kind == "streak":
-            tail = 46
-            pygame.draw.line(screen, dim(colour, 0.6), (x, y), (x - ix * tail, y - iy * tail), 6)
-            pygame.draw.polygon(screen, colour, [
-                (x + ix * size * 2, y + iy * size * 2),
-                (x + px * size * 0.7, y + py * size * 0.7),
-                (x - ix * size * 1.5, y - iy * size * 1.5),
-                (x - px * size * 0.7, y - py * size * 0.7)])
-        elif shot.kind == "gift":
-            spin = self.time * 3
-            star = []
-            for i in range(10):
-                r = size + 3 if i % 2 == 0 else size * 0.45
-                a = spin + i * math.pi / 5
-                star.append((x + math.cos(a) * r, y + math.sin(a) * r))
-            pygame.draw.circle(screen, dim(CYAN, 0.5), (int(x), int(y)), size + 10, 2)
-            pygame.draw.polygon(screen, WHITE, star)
-            pygame.draw.polygon(screen, CYAN, star, 2)
-        elif shot.kind == "swapper":
-            points = [(x + ix * size, y + iy * size), (x + px * size, y + py * size),
-                      (x - ix * size, y - iy * size), (x - px * size, y - py * size)]
-            pygame.draw.polygon(screen, (60, 30, 5), points)
-            pygame.draw.polygon(screen, colour, points, 3)
-            if shot.due - self.now > (SWITCH_R - shot.contact) / shot.speed:
-                # until it has turned: an arrow on the side it will turn to
-                side = shot.turn
-                bob = 4 + abs(math.sin(self.time * 10)) * 4
-                ax, ay = x + px * -side * (size + bob), y + py * -side * (size + bob)
-                tip = (ax + px * -side * 10, ay + py * -side * 10)
-                pygame.draw.polygon(screen, WHITE, [
-                    tip, (ax + ix * 7, ay + iy * 7), (ax - ix * 7, ay - iy * 7)])
+        # a fading trail: where the shot was a moment ago
+        for k in range(1, 6):
+            old_angle, old_dist = shot.where(self.now - k * 0.022)
+            if old_dist <= GATE_R:
+                glow(screen, dim(colour, 0.5 - k * 0.08), spot(old_angle, old_dist), shot.size + 10 - k)
+        x, y = spot(angle, dist)
+        glow(screen, dim(colour, 0.8), (x, y), shot.size * 3)
+        arrow = 0
+        if shot.kind == "swapper" and shot.due - self.now > (SWITCH_R - shot.contact) / shot.speed:
+            arrow = shot.turn
+        draw_shape(screen, shot.kind, x, y, angle, shot.size, shot.hits_left, arrow, self.time)
 
     def draw_bottom(self, screen):
         if self.state == "ready":
@@ -610,12 +639,13 @@ class Game:
         # lives
         slots = max(LIVES, self.lives)
         for i in range(slots):
-            x = CX + (i - (slots - 1) / 2) * 40
+            x = int(CX + (i - (slots - 1) / 2) * 40)
             if i < self.lives:
-                pygame.draw.circle(screen, dim(CYAN, 0.3), (int(x), 800), 15)
-                pygame.draw.circle(screen, CYAN, (int(x), 800), 10)
+                glow(screen, dim(CYAN, 0.6), (x, 800), 26)
+                pygame.draw.circle(screen, CYAN, (x, 800), 9)
+                pygame.draw.circle(screen, WHITE, (x, 800), 4)
             else:
-                pygame.draw.circle(screen, (50, 40, 80), (int(x), 800), 10, 2)
+                pygame.draw.circle(screen, (60, 40, 90), (x, 800), 9, 2)
         # upgrades you have right now
         parts = []
         if self.wide_time > 0:
@@ -626,16 +656,136 @@ class Game:
             parts.append(("B2 WAVE x%d" % self.waves, YELLOW))
         for i, (text, colour) in enumerate(parts):
             x = W / 2 + (i - (len(parts) - 1) / 2) * 150
-            self.write(screen, self.small_font, text, colour, 832, x=int(x))
-        # which shots you have seen so far
+            self.write(screen, self.small_font, text, colour, 834, x=int(x))
+        # the shots you have seen so far, each with its real look
         count = len(self.unlocked)
         for i, kind in enumerate(self.unlocked):
             x = W / 2 + (i - (count - 1) / 2) * 104
             info = KINDS[kind]
-            pygame.draw.circle(screen, info["colour"], (int(x), 862), 7)
-            self.write(screen, self.small_font, info["name"], info["colour"], 890, x=int(x))
+            draw_shape(screen, kind, x - 6, 866, math.pi, min(info["size"], 11), info["hits"], 0, self.time)
+            self.write(screen, self.small_font, info["name"], info["colour"], 896, halo=False, x=int(x))
         for kind in ORDER:
             if kind not in self.unlocked:
                 self.write(screen, self.small_font, "NEXT AT %d" % KINDS[kind]["unlock"],
-                           dim(WHITE, 0.5), 930)
+                           dim(WHITE, 0.45), 932, halo=False)
                 break
+
+
+# ======================================================================
+# 5. DRAWING HELPERS: soft neon light
+# A glow is a picture of a soft light: bright in the middle, black at the edge.
+# ADDING it to the screen (BLEND_RGB_ADD) makes things look like they shine.
+# Pictures are made once and kept in CACHE, so drawing stays fast.
+# ======================================================================
+CACHE = {}
+
+
+def glow(screen, colour, pos, radius):
+    radius = max(4, int(radius) // 4 * 4)       # only a few sizes, so we can keep them
+    key = ("glow", colour, radius)
+    if key not in CACHE:
+        image = pygame.Surface((radius * 2, radius * 2))
+        for r in range(radius, 0, -2):
+            light = (1 - r / radius) ** 2
+            pygame.draw.circle(image, tuple(int(c * light) for c in colour), (radius, radius), r)
+        CACHE[key] = image
+    screen.blit(CACHE[key], (int(pos[0]) - radius, int(pos[1]) - radius),
+                special_flags=pygame.BLEND_RGB_ADD)
+
+
+def neon_text(font, text, colour, halo_colour=None):
+    """The text, plus a blurry copy of it to add as a glow."""
+    key = ("text", id(font), text, colour, halo_colour)
+    if key not in CACHE:
+        if len(CACHE) > 400:
+            for old in [k for k in CACHE if k[0] == "text"]:
+                del CACHE[old]
+        image = font.render(text, True, colour)
+        shine = font.render(text, True, dim(halo_colour or colour, 0.8), (0, 0, 0))
+        size = shine.get_size()
+        pad = pygame.Surface((size[0] + 24, size[1] + 24))
+        pad.blit(shine, (12, 12))
+        small = pygame.transform.smoothscale(pad, (pad.get_width() // 8, pad.get_height() // 8))
+        CACHE[key] = (image, pygame.transform.smoothscale(small, pad.get_size()))
+    return CACHE[key]
+
+
+def background():
+    """The still part of the background, painted once."""
+    if "background" not in CACHE:
+        image = pygame.Surface((W, H))
+        for y in range(0, H, 4):
+            t = y / H
+            image.fill((int(12 - 6 * t), int(5 - 2 * t), int(30 - 14 * t)), (0, y, W, 4))
+        glow(image, (40, 12, 70), (CX, CY), 380)
+        glow(image, (8, 26, 46), (CX, CY), 170)
+        for r in range(100, 600, 56):
+            pygame.draw.circle(image, (24, 15, 52), (CX, CY), r, 1)
+        for i in range(16):
+            a = i * math.tau / 16 + math.pi / 16          # between the lanes
+            pygame.draw.aaline(image, (22, 13, 46), spot(a, 100), spot(a, 640))
+        CACHE["background"] = image
+    return CACHE["background"]
+
+
+def arc_points(start, end, dist, steps):
+    """Points along a piece of a circle around the middle."""
+    return [spot(start + (end - start) * i / steps, dist) for i in range(steps + 1)]
+
+
+def draw_shape(screen, kind, x, y, angle, size, hits, arrow, time):
+    """One shot's own look. angle = the lane it is in (it points to the middle)."""
+    colour = KINDS[kind]["colour"]
+    ix, iy = -math.cos(angle), -math.sin(angle)     # pointing inward
+    px, py = -iy, ix                                 # sideways
+
+    def at(forward, sideways):
+        return (x + ix * forward + px * sideways, y + iy * forward + py * sideways)
+
+    if kind == "dart":
+        points = [at(size * 1.6, 0), at(-size, size), at(-size * 0.3, 0), at(-size, -size)]
+        pygame.draw.polygon(screen, colour, points)
+        pygame.draw.polygon(screen, WHITE, [at(size * 1.1, 0), at(-size * 0.2, size * 0.4),
+                                            at(-size * 0.2, -size * 0.4)])
+    elif kind == "heavy":
+        pygame.draw.circle(screen, (44, 16, 80), (int(x), int(y)), size)
+        pygame.draw.circle(screen, colour, (int(x), int(y)), size, 4)
+        for i in range(4):                       # turning spikes
+            a = time * 2 + i * math.pi / 2
+            tip = (x + math.cos(a) * (size + 6), y + math.sin(a) * (size + 6))
+            pygame.draw.line(screen, colour, (x + math.cos(a) * size, y + math.sin(a) * size), tip, 3)
+        pygame.draw.circle(screen, WHITE, (int(x), int(y)), size // 3)
+    elif kind == "bouncer":
+        pygame.draw.circle(screen, (10, 54, 32), (int(x), int(y)), size)
+        pygame.draw.circle(screen, colour, (int(x), int(y)), size, 3)
+        pygame.draw.lines(screen, colour, False, [
+            (x + math.cos(time * 5 + j * 0.25) * (size + 5), y + math.sin(time * 5 + j * 0.25) * (size + 5))
+            for j in range(7)], 2)
+        for i in range(hits):                    # one dot per block still needed
+            pygame.draw.circle(screen, WHITE, [int(v) for v in at(0, (i - (hits - 1) / 2) * 9)], 3)
+    elif kind == "streak":
+        pygame.draw.line(screen, dim(colour, 0.7), at(0, 0), at(-size * 4, 0), 5)
+        points = [at(size * 2.2, 0), at(0, size * 0.8), at(-size * 1.6, 0), at(0, -size * 0.8)]
+        pygame.draw.polygon(screen, colour, points)
+        pygame.draw.polygon(screen, WHITE, [at(size * 1.4, 0), at(0, size * 0.35), at(-size * 0.6, 0),
+                                            at(0, -size * 0.35)])
+    elif kind == "gift":
+        star = []
+        for i in range(10):
+            r = size + 3 if i % 2 == 0 else size * 0.45
+            a = time * 3 + i * math.pi / 5
+            star.append((x + math.cos(a) * r, y + math.sin(a) * r))
+        pygame.draw.circle(screen, CYAN, (int(x), int(y)), size + 9, 2)
+        pygame.draw.polygon(screen, WHITE, star)
+        pygame.draw.polygon(screen, CYAN, star, 2)
+    elif kind == "swapper":
+        points = [at(size, 0), at(0, size), at(-size, 0), at(0, -size)]
+        pygame.draw.polygon(screen, (70, 34, 6), points)
+        pygame.draw.polygon(screen, colour, points, 3)
+        pygame.draw.circle(screen, WHITE, (int(x), int(y)), 3)
+        if arrow:
+            # an arrow on the side it will turn to
+            bob = 5 + abs(math.sin(time * 10)) * 5
+            base = -arrow * (size + bob)
+            tip = at(0, base - arrow * 12)
+            pygame.draw.polygon(screen, WHITE, [tip, at(8, base), at(-8, base)])
