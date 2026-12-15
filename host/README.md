@@ -36,10 +36,13 @@ controller or keyboard.
 
 The host now starts on **ARCADE HOST: pick a game to host**.
 
-> **Internet:** the host's Wi-Fi now runs the arcade network, so the host itself is no longer
-> on your normal Wi-Fi. **Plug a network cable into the host** if you want internet. The host
-> then shares it with the arcades too, so they keep getting updates from GitHub. Without a
-> cable everything still works, just without updates.
+> **Internet:** the host's Wi-Fi runs the arcade network, so the host itself is no longer on
+> your normal Wi-Fi. **No cable? It still updates:** when the host starts without internet, it
+> switches the arcade Wi-Fi off for a moment, joins your normal Wi-Fi (the one it was
+> installed with), gets the update from GitHub and switches the arcade Wi-Fi back on. That
+> adds up to about a minute at start-up, and only at start-up.
+> With a **network cable** in the host, it skips that and also shares the internet with the
+> arcades.
 
 ## The arcade Pis: nothing to do
 
@@ -78,7 +81,7 @@ To keep one arcade off the arcade Wi-Fi, put `"arcade_wifi": false` in its
 | Problem | Fix |
 |---------|-----|
 | The Wi-Fi doesn't appear | Check that `ARCADE_COUNTRY` in network.conf is your country. Then `nmcli connection up ict-academie-arcade-hotspot` and look at the error. |
-| The host still makes the old **NOVA-ARCADE** Wi-Fi | Plug a cable into the host and reboot it: it updates and renames its Wi-Fi by itself. Until then the arcades join NOVA-ARCADE too, so playing works. |
+| The host still makes the old **NOVA-ARCADE** Wi-Fi | Reboot the host near your normal Wi-Fi (or with a cable): it updates and renames its Wi-Fi by itself. Until then the arcades join NOVA-ARCADE too. |
 | An arcade doesn't join | Look at `main/update.log` on that arcade (lines starting with *Arcade Wi-Fi*). Has it had internet once since the update? |
 | The arcade doesn't see the host in JOIN A GAME | Is the host in its lobby (not in a game)? Did the arcade pick the same game? |
-| The host waits about 45 s at boot | It's looking for internet for updates. Plug in a cable, or put `"auto_update": false` in the host's `main/config.json`. |
+| The host takes about a minute at boot | It's getting updates over your normal Wi-Fi. Plug in a cable to make it faster, or put `"auto_update": false` in the host's `main/config.json`. |
