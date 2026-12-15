@@ -192,9 +192,14 @@ is two Pis (one Pi runs the game, like Pulsar multiplayer).
 ### The arcade host Pi
 
 An extra Pi can be the **host**: it doesn't play, it shows everybody's game live on its
-screen. It also makes the arcade's **own Wi-Fi**, which the arcades join by themselves
-(no Wi-Fi passwords to type). Setting it up is one script: see
+screen. It also makes the arcade's **own Wi-Fi**. Setting it up is one script: see
 **[host/README.md](host/README.md)**.
+
+- **The arcades join the host's Wi-Fi by themselves**, no picking the network or typing
+  passwords. A running arcade also switches over when the host is switched on later: it
+  looks every 45 seconds, and right away when you open **JOIN A GAME**.
+- **No network cable needed:** when the host starts without internet, it joins your normal
+  Wi-Fi for a moment to get updates, then turns the arcade Wi-Fi back on.
 
 > **Every Pi must run the same version** of the arcade, so update them all together (see
 > below).
