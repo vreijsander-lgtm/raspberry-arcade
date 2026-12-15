@@ -17,7 +17,7 @@ import socket
 import threading
 import uuid
 
-from multiplayer import local_ip
+from multiplayer import broadcast_targets
 
 PORT = 47810
 APP_ID = "ict-academie-scores"
@@ -74,11 +74,7 @@ class ScoreSync:
         data = json.dumps({"app": APP_ID, "v": VERSION, "group": self.group,
                            "from": self.me, "boards": boards},
                           separators=(",", ":")).encode("utf-8")
-        targets = ["255.255.255.255"]
-        ip = local_ip()
-        if ip.count(".") == 3 and not ip.startswith("127."):
-            targets.append(ip.rsplit(".", 1)[0] + ".255")
-        for target in targets + self.peers:
+        for target in broadcast_targets() + self.peers:
             try:
                 self.out.sendto(data, (target, PORT))
             except OSError:

@@ -26,8 +26,11 @@ How it works
 import json
 import queue
 import random
+import re
 import socket
+import subprocess
 import threading
+import time
 import time
 import uuid
 
@@ -56,6 +59,35 @@ def local_ip():
         return "127.0.0.1"
     finally:
         s.close()
+
+
+_targets = ([], 0.0)
+
+
+def broadcast_targets():
+    """Where to send "who's there?" messages: every network this Pi is on.
+
+    255.255.255.255 alone is not enough: it only goes out on the network with
+    the internet (default route). The host Pi without a cable has no such
+    network at all, and then nothing reached the arcades on its own Wi-Fi.
+    So we also send to the broadcast address of every network (from "ip")."""
+    global _targets
+    found, when = _targets
+    if found and time.monotonic() - when < 5:
+        return found
+    targets = {"255.255.255.255"}
+    ip = local_ip()
+    if ip.count(".") == 3 and not ip.startswith("127."):
+        targets.add(ip.rsplit(".", 1)[0] + ".255")
+    try:
+        out = subprocess.run(["ip", "-o", "-4", "addr", "show"], capture_output=True,
+                             text=True, timeout=2).stdout
+        targets.update(re.findall(r" brd (\d+\.\d+\.\d+\.\d+)", out))
+    except (OSError, subprocess.SubprocessError):
+        pass                                # not Linux: the two above will do
+    found = sorted(targets)
+    _targets = (found, time.monotonic())
+    return found
 
 
 def clean_name(name):
@@ -166,11 +198,7 @@ class Beacon(threading.Thread):
                 info["game"] = GAME_ID
                 info["proto"] = PROTOCOL
                 data = json.dumps(info).encode("utf-8")
-                targets = ["255.255.255.255"]
-                ip = local_ip()
-                if ip.count(".") == 3 and not ip.startswith("127."):
-                    targets.append(ip.rsplit(".", 1)[0] + ".255")
-                for target in targets:
+                for target in broadcast_targets():
                     try:
                         sock.sendto(data, (target, DISCOVERY_PORT))
                     except OSError:
