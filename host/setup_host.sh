@@ -11,7 +11,6 @@
 set -e
 DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(dirname "$DIR")"
-CON="ict-academie-arcade-hotspot"
 # shellcheck source=network.conf
 . "$DIR/network.conf"
 
@@ -42,23 +41,7 @@ if ! command -v nmcli >/dev/null 2>&1; then
     echo "NetworkManager not found: the Wi-Fi network needs Raspberry Pi OS Bookworm"
     echo "or newer. Skipped - the host still works on your normal network."
 else
-    sudo raspi-config nonint do_wifi_country "$ARCADE_COUNTRY" 2>/dev/null || true
-    sudo rfkill unblock wifi 2>/dev/null || true
-    # the host makes the network, it must never join it as a normal arcade
-    sudo nmcli connection delete ict-academie-arcade >/dev/null 2>&1 || true
-    # the names from before the arcade was renamed
-    sudo nmcli connection delete nova-arcade >/dev/null 2>&1 || true
-    sudo nmcli connection delete nova-arcade-hotspot >/dev/null 2>&1 || true
-    sudo nmcli connection delete "$CON" >/dev/null 2>&1 || true
-    sudo nmcli connection add type wifi ifname wlan0 con-name "$CON" ssid "$ARCADE_SSID" \
-        connection.autoconnect yes connection.autoconnect-priority 100 \
-        802-11-wireless.mode ap 802-11-wireless.band bg \
-        802-11-wireless.channel "$ARCADE_CHANNEL" \
-        ipv4.method shared ipv4.addresses 10.42.0.1/24 ipv6.method ignore \
-        wifi-sec.key-mgmt wpa-psk wifi-sec.proto rsn \
-        wifi-sec.pairwise ccmp wifi-sec.group ccmp \
-        wifi-sec.psk "$ARCADE_PASSWORD"
-    sudo nmcli connection up "$CON"
+    bash "$DIR/hotspot.sh" make
     echo "Wi-Fi $ARCADE_SSID is on (this Pi is 10.42.0.1). It comes back by itself after a reboot."
 fi
 

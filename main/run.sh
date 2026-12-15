@@ -64,6 +64,11 @@ main() {
     if [ "$1" != "--host" ] && [ -f join_arcade_wifi.sh ]; then
         bash join_arcade_wifi.sh 2>&1 | tee -a update.log
     fi
+    # The host Pi: is its own Wi-Fi still the one in network.conf? (After an
+    # update that changed it, it makes the network again by itself.)
+    if [ "$1" = "--host" ] && [ -f ../host/hotspot.sh ]; then
+        bash ../host/hotspot.sh check 2>&1 | tee -a update.log
+    fi
     # Output of the last run is kept in game.log (handy to find problems at boot).
     # Right after boot the desktop's screen is sometimes not ready yet, and the
     # game stops at once with a screen error: then wait a bit and try again

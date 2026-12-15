@@ -62,16 +62,35 @@ if [ "$(cat "$STAMP" 2>/dev/null)" != "$WANT" ] \
 fi
 
 # 2) the arcade Wi-Fi is here and we're not on it: switch to it
-if nmcli -t -f NAME connection show --active 2>/dev/null | grep -qx "$CON"; then
+# (A host that was set up before the arcade was renamed still makes the old
+#  network NOVA-ARCADE until it gets the update: then we join that one.)
+OLD_SSID="NOVA-ARCADE"
+OLD_PASSWORD="nova-arcade-play"
+OLD_CON="nova-arcade"
+ACTIVE="$(nmcli -t -f NAME connection show --active 2>/dev/null)"
+if echo "$ACTIVE" | grep -qx "$CON"; then
     echo "Arcade Wi-Fi: connected to $ARCADE_SSID."
     exit 0
 fi
-if timeout 15 nmcli -t -f SSID device wifi list --rescan yes 2>/dev/null | grep -qxF "$ARCADE_SSID"; then
+AROUND="$(timeout 15 nmcli -t -f SSID device wifi list --rescan yes 2>/dev/null)"
+if echo "$AROUND" | grep -qxF "$ARCADE_SSID"; then
     echo "Arcade Wi-Fi: $ARCADE_SSID found - joining..."
     if timeout 30 $NM connection up "$CON" >/dev/null 2>&1; then
         echo "Arcade Wi-Fi: connected to $ARCADE_SSID."
     else
         echo "Arcade Wi-Fi: could not join $ARCADE_SSID (wrong password in network.conf?)."
+    fi
+elif echo "$ACTIVE" | grep -qx "$OLD_CON"; then
+    echo "Arcade Wi-Fi: connected to $OLD_SSID (old host - update it to get $ARCADE_SSID)."
+elif echo "$AROUND" | grep -qxF "$OLD_SSID"; then
+    echo "Arcade Wi-Fi: old host network $OLD_SSID found - joining..."
+    $NM connection delete "$OLD_CON" >/dev/null 2>&1
+    if timeout 30 $NM device wifi connect "$OLD_SSID" password "$OLD_PASSWORD" \
+            name "$OLD_CON" >/dev/null 2>&1; then
+        $NM connection modify "$OLD_CON" connection.autoconnect-priority 40 >/dev/null 2>&1
+        echo "Arcade Wi-Fi: connected to $OLD_SSID."
+    else
+        echo "Arcade Wi-Fi: could not join $OLD_SSID."
     fi
 else
     echo "Arcade Wi-Fi: $ARCADE_SSID not around (host Pi off?) - staying on this network."

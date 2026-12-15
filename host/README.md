@@ -70,6 +70,7 @@ To keep one arcade off the arcade Wi-Fi, put `"arcade_wifi": false` in its
 | `setup_host.sh` | makes this Pi the host (run once) |
 | `undo_host.sh` | undoes it: removes the Wi-Fi network and the host autostart |
 | `run_host.sh` | starts the host (the autostart runs it) |
+| `hotspot.sh` | makes the host's Wi-Fi; at every start it checks it still matches network.conf and fixes it by itself |
 | `network.conf` | the Wi-Fi name and password, shared by the host and all arcades |
 
 ## If something doesn't work
@@ -77,6 +78,7 @@ To keep one arcade off the arcade Wi-Fi, put `"arcade_wifi": false` in its
 | Problem | Fix |
 |---------|-----|
 | The Wi-Fi doesn't appear | Check that `ARCADE_COUNTRY` in network.conf is your country. Then `nmcli connection up ict-academie-arcade-hotspot` and look at the error. |
+| The host still makes the old **NOVA-ARCADE** Wi-Fi | Plug a cable into the host and reboot it: it updates and renames its Wi-Fi by itself. Until then the arcades join NOVA-ARCADE too, so playing works. |
 | An arcade doesn't join | Look at `main/update.log` on that arcade (lines starting with *Arcade Wi-Fi*). Has it had internet once since the update? |
 | The arcade doesn't see the host in JOIN A GAME | Is the host in its lobby (not in a game)? Did the arcade pick the same game? |
 | The host waits about 45 s at boot | It's looking for internet for updates. Plug in a cable, or put `"auto_update": false` in the host's `main/config.json`. |
