@@ -18,6 +18,12 @@ HOW TO PLAY
     WHITE SPLITTER when you block it, it breaks into 2 SHARDS that come back
                    from the two gates next to it
 
+MODES (pick one with the stick LEFT / RIGHT on the start screen; each has its own top 10)
+    NORMAL  the normal game: new enemies come one by one as your score goes up
+    TURBO   faster and harder: shots are quicker, come closer together, and the
+            new enemies come sooner
+    RANDOM  every enemy can come from the very first shot, in a random order
+
 HOW THIS FILE IS BUILT
     1. The 4 info lines the arcade shows in its list.
     2. Settings (numbers you can change to make the game easier or harder).
@@ -43,9 +49,11 @@ import pygame
 # >>> ARCADE NEEDS THIS: these 4 lines. Keep them simple: NAME = "TEXT"
 # ======================================================================
 TITLE = "CORE GUARD"
-AUTHOR = "ICT ACADEMIE"
+AUTHOR = "SANDER"
 DESCRIPTION = "TURN YOUR SHIELD, BLOCK EVERY SHOT"
 SCORE_NAME = "BLOCKS"
+# optional: the modes (the first one is the normal game). The arcade keeps a top 10 for each.
+MODES = "NORMAL, TURBO, RANDOM"
 
 
 # ======================================================================
@@ -82,6 +90,16 @@ FADE_IN = 125           # ... and comes back at this distance
 PHANTOM_MIN = 0.25      # how much of a phantom you still see while it is faded
 SHARD_DELAY = 0.5       # shards leave their gates this long after the splitter was blocked
 SHARD_SPACING = 0.6     # the two shards arrive this far apart
+
+# the modes: speed, wait and gap multiply the numbers above,
+# ramp = how fast it gets harder (1.5 = every point counts as 1.5 points)
+MODE_LIST = [mode.strip() for mode in MODES.split(",")]
+MODE_SETTINGS = {
+    "NORMAL": dict(speed=1.0, wait=1.0, gap=1.0, ramp=1.0, about="THE NORMAL GAME"),
+    "TURBO":  dict(speed=1.3, wait=0.75, gap=0.9, ramp=1.5, about="FASTER AND HARDER"),
+    "RANDOM": dict(speed=1.0, wait=1.0, gap=1.0, ramp=1.0, about="ANY ENEMY, FROM THE FIRST SHOT"),
+}
+RANDOM_WEIGHT = 3       # in RANDOM every enemy comes this often (all the same)
 
 # colours (red, green, blue)
 CYAN = (60, 240, 255)
@@ -226,7 +244,10 @@ class Game:
         self.pending = []        # planned shots: [leave_time, shot]
         self.arrivals = []       # planned (time, lane) moments a shot touches the shield
         self.next_slot = 1.2     # earliest arrival for the next planned shot
-        self.unlocked = ["dart"]
+        self.mode = MODE_LIST[0]  # >>> the arcade reads this to pick the right top 10
+        self.settings = MODE_SETTINGS[self.mode]
+        self.unlocked = ["dart"]  # the kinds that can come now
+        self.seen = []           # the kinds that have come so far (for the list at the bottom)
         self.must_show = None    # a kind that just unlocked: plan it next
         self.banner = None       # (title, colour, tip, time left)
         self.flash = 0           # red flash after losing a life
@@ -250,11 +271,11 @@ class Game:
     # ------------------------------------------------------------------
     def update(self, dt, pressed, held):
         self.time += dt
-        self.steer(pressed, held)
         if self.state == "ready":
-            if pressed:
-                self.state = "playing"
-        elif self.state == "playing":
+            self.pick_mode(pressed)
+        else:
+            self.steer(pressed, held)
+        if self.state == "playing":
             self.now += dt
             self.plan_shots()
             self.launch_shots()
@@ -270,6 +291,19 @@ class Game:
                 self.banner = None
         self.flash = max(0, self.flash - dt)
         self.animate(dt)
+
+    def pick_mode(self, pressed):
+        """Start screen: LEFT / RIGHT picks the mode, B2 (or UP / DOWN) starts."""
+        if self.mode not in MODE_LIST:
+            self.mode = MODE_LIST[0]
+        step = ("right" in pressed) - ("left" in pressed)
+        if step:
+            self.mode = MODE_LIST[(MODE_LIST.index(self.mode) + step) % len(MODE_LIST)]
+        if pressed & {"button2", "up", "down"}:
+            self.settings = MODE_SETTINGS[self.mode]
+            if self.mode == "RANDOM":
+                self.unlocked = list(ORDER)      # everything can come right away
+            self.state = "playing"
 
     def animate(self, dt):
         """Things that only change the look, not the game."""
@@ -296,18 +330,29 @@ class Game:
                     return
 
     # --- difficulty: all of it is here -------------------------------
+    def level(self):
+        """How hard it is now: the score, but faster in TURBO."""
+        return self.score * self.settings["ramp"]
+
     def base_speed(self):
-        return min(MAX_SPEED, START_SPEED + self.score * SPEED_UP)
+        speed = self.settings["speed"]
+        return min(MAX_SPEED * speed, (START_SPEED + self.level() * SPEED_UP) * speed)
 
     def wait(self):
-        return max(SHORTEST_WAIT, START_WAIT * WAIT_FACTOR ** self.score)
+        wait = self.settings["wait"]
+        return max(SHORTEST_WAIT * wait, START_WAIT * wait * WAIT_FACTOR ** self.level())
 
     def gap(self):
-        return max(SMALLEST_GAP, START_GAP - self.score * GAP_SHRINK)
+        gap = self.settings["gap"]
+        return max(SMALLEST_GAP * gap, (START_GAP - self.level() * GAP_SHRINK) * gap)
+
+    def unlock_score(self, kind):
+        """The score a kind of shot starts coming at (sooner in TURBO)."""
+        return math.ceil(KINDS[kind]["unlock"] / self.settings["ramp"])
 
     def check_unlocks(self):
         for kind in ORDER:
-            if kind not in self.unlocked and self.score >= KINDS[kind]["unlock"]:
+            if kind not in self.unlocked and self.score >= self.unlock_score(kind):
                 self.unlocked.append(kind)
                 self.must_show = kind
                 self.show_banner("NEW: " + KINDS[kind]["name"], KINDS[kind]["colour"],
@@ -326,6 +371,8 @@ class Game:
             kind, self.must_show = self.must_show, None
             return kind
         weights = [KINDS[kind]["weight"] for kind in self.unlocked]
+        if self.mode == "RANDOM":
+            weights = [RANDOM_WEIGHT] * len(self.unlocked)
         return random.choices(self.unlocked, weights)[0]
 
     def plan_one(self):
@@ -376,6 +423,12 @@ class Game:
             if plan[0] <= self.now:
                 self.pending.remove(plan)
                 self.shots.append(plan[1])
+                kind = plan[1].kind
+                if kind != "shard" and kind not in self.seen:
+                    self.seen.append(kind)
+                    if self.mode == "RANDOM":        # a new kind: say what it does
+                        info = KINDS[kind]
+                        self.show_banner("NEW: " + info["name"], info["colour"], info["tip"])
 
     # --- moving, blocking and getting hit -----------------------------
     def move_shots(self):
@@ -484,8 +537,13 @@ class Game:
 
     def draw_help(self, screen):
         self.write(screen, self.title_font, "CORE GUARD", CYAN, 205)
+        colour = {"NORMAL": CYAN, "TURBO": RED, "RANDOM": ORANGE}.get(self.mode, WHITE)
+        self.write(screen, self.small_font, "MODE", dim(WHITE, 0.6), 612, halo=False)
+        self.write(screen, self.font, "<   %s   >" % self.mode, colour, 645)
+        self.write(screen, self.small_font, MODE_SETTINGS.get(self.mode, MODE_SETTINGS["NORMAL"])["about"],
+                   WHITE, 678, halo=False)
         if int(self.time * 2) % 2 == 0:
-            self.write(screen, self.font, "PRESS ANY BUTTON", YELLOW, 790)
+            self.write(screen, self.font, "PRESS B2 TO START", YELLOW, 790)
         self.write(screen, self.small_font, "STICK TURNS YOUR SHIELD", WHITE, 830, halo=False)
         self.write(screen, self.small_font, "BLOCK THE SHOTS FROM THE 4 GATES", WHITE, 858, halo=False)
 
@@ -502,7 +560,8 @@ class Game:
         for _ in range(1 + int(self.score_pop * 2.5)):
             screen.blit(shine, shine.get_rect(center=(W // 2, 95)), special_flags=pygame.BLEND_RGB_ADD)
         screen.blit(image, image.get_rect(center=(W // 2, 95)))
-        self.write(screen, self.small_font, SCORE_NAME, dim(WHITE, 0.55), 152, halo=False)
+        label = SCORE_NAME if self.mode == MODE_LIST[0] else SCORE_NAME + "  -  " + self.mode
+        self.write(screen, self.small_font, label, dim(WHITE, 0.55), 152, halo=False)
 
     def draw_stars(self, screen):
         for x, y, phase in self.stars:
@@ -622,9 +681,9 @@ class Game:
             else:
                 pygame.draw.circle(screen, (60, 40, 90), (x, 800), 9, 2)
         # the shots you have seen so far, each with its real look (2 rows of 4)
-        for i, kind in enumerate(self.unlocked):
+        for i, kind in enumerate(self.seen):
             row, column = divmod(i, 4)
-            in_row = min(4, len(self.unlocked) - row * 4)
+            in_row = min(4, len(self.seen) - row * 4)
             x = W / 2 + (column - (in_row - 1) / 2) * 128
             y = 850 + row * 52
             info = KINDS[kind]
@@ -632,8 +691,8 @@ class Game:
             self.write(screen, self.small_font, info["name"], info["colour"], y + 24, halo=False, x=int(x))
         for kind in ORDER:
             if kind not in self.unlocked:
-                self.write(screen, self.small_font, "NEXT AT %d" % KINDS[kind]["unlock"],
-                           dim(WHITE, 0.45), 948 if len(self.unlocked) > 4 else 910, halo=False)
+                self.write(screen, self.small_font, "NEXT AT %d" % self.unlock_score(kind),
+                           dim(WHITE, 0.45), 948 if len(self.seen) > 4 else 910, halo=False)
                 break
 
 

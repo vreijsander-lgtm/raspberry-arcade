@@ -1565,7 +1565,11 @@ class App(ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
                      if self.board_key(base, m) == key), "CLASSIC")
         img = self.neon_title("SCOREBOARD", (255, 170, 40), color=(255, 240, 200))
         self.screen.blit(img, img.get_rect(center=(cx, 62)))
-        extra = next((g for g in self.sg_games if g["key"] == key), None)
+        extra = next((g for g in self.sg_games
+                      if key == g["key"] or key.startswith(g["key"] + "_")), None)
+        if extra:                                       # a more_games/ game, maybe a mode
+            mode = next((m for m in extra["modes"][1:] if self.sg_mode_key(extra, m) == key),
+                        "CLASSIC")
         title = extra["title"] if extra else GAME_TITLES.get(base, "TETRIS")
         self.text(title + ("" if mode == "CLASSIC" else "  -  " + mode),
                   self.font_small, NEON_CYAN,

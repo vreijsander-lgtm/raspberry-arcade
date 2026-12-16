@@ -45,12 +45,12 @@ def find_more_games():
         if folder.startswith((".", "_")) or not os.path.isfile(path):
             continue
         info = {"TITLE": folder.replace("_", " "), "AUTHOR": "", "DESCRIPTION": "",
-                "SCORE_NAME": "POINTS"}
+                "SCORE_NAME": "POINTS", "MODES": ""}
         try:
             with open(path, encoding="utf-8") as f:
                 for line in f:
                     # TITLE = "..." lines at the top of game.py
-                    m = re.match(r'\s*(TITLE|AUTHOR|DESCRIPTION|SCORE_NAME)\s*=\s*["\'](.*)["\']\s*$',
+                    m = re.match(r'\s*(TITLE|AUTHOR|DESCRIPTION|SCORE_NAME|MODES)\s*=\s*["\'](.*)["\']\s*$',
                                  line)
                     if m:
                         info[m.group(1)] = m.group(2)
@@ -63,7 +63,11 @@ def find_more_games():
                       "title": _clean(info["TITLE"], 18) or "NO NAME",
                       "author": _clean(info["AUTHOR"], 24),
                       "about": _clean(info["DESCRIPTION"], 44),
-                      "score_name": _clean(info["SCORE_NAME"], 8) or "POINTS"})
+                      "score_name": _clean(info["SCORE_NAME"], 8) or "POINTS",
+                      # optional MODES = "NORMAL, TURBO": the first is the normal game,
+                      # every other mode gets its own top 10 (see sg_board_key)
+                      "modes": [m for m in (_clean(x, 12) for x in info["MODES"].split(","))
+                                if m][:8]})
     return found
 
 
@@ -78,10 +82,34 @@ class MoreGamesUI:
         self.sg_cur = None              # the entry of the game being played
         self.sg_obj = None              # the game's Game object
         self.sg_error = None            # (title, last lines of the error)
+        self.sg_last_mode = {}          # key -> the mode last played (for PLAY AGAIN)
         for g in self.sg_games:
-            self.mode_boards[g["key"]] = scores_cls(
-                os.path.join(base_dir, "highscores_%s.json" % g["key"]))
+            for key in [g["key"]] + [self.sg_mode_key(g, m) for m in g["modes"][1:]]:
+                self.mode_boards[key] = scores_cls(
+                    os.path.join(base_dir, "highscores_%s.json" % key))
         print("More games found:", len(self.sg_games))
+
+    @staticmethod
+    def sg_mode_key(entry, mode):
+        """Scoreboard of a mode: "sg-coreguard" for the first one, "sg-coreguard_turbo" ..."""
+        if not entry["modes"] or mode not in entry["modes"][1:]:
+            return entry["key"]
+        return "%s_%s" % (entry["key"], re.sub(r"[^a-z0-9]", "", mode.lower()))
+
+    def sg_mode(self):
+        """The mode the game being played says it is in (its self.mode), or None."""
+        try:
+            mode = getattr(self.sg_obj, "mode", None)
+        except Exception:
+            return None
+        return mode.strip().upper() if isinstance(mode, str) else None
+
+    def sg_board_key(self):
+        return self.sg_mode_key(self.sg_cur, self.sg_mode())
+
+    def sg_remember_mode(self):
+        if self.sg_obj is not None and self.sg_cur is not None and self.sg_mode():
+            self.sg_last_mode[self.sg_cur["key"]] = self.sg_mode()
 
     def sg_fail(self, where):
         """Something in an added game broke: show it, never crash."""
@@ -112,9 +140,14 @@ class MoreGamesUI:
             entry = self.sg_games[self.sg_sel]
         if entry is None:
             return
+        if entry is self.sg_cur:
+            self.sg_remember_mode()             # RESTART / PLAY AGAIN: keep the mode
         self.sg_cur = entry
         try:
             self.sg_obj = self.sg_load(entry)
+            last = self.sg_last_mode.get(entry["key"])
+            if last and hasattr(self.sg_obj, "mode"):
+                self.sg_obj.mode = last           # start in the mode played last time
         except Exception:
             self.sg_fail("loading")
             return
@@ -147,7 +180,7 @@ class MoreGamesUI:
         elif kind == "ok" and idx == 1:
             self.start_more_game(self.sg_cur)
         elif kind == "ok" and idx == 2:
-            self.show_scores("sg_pause", game=self.sg_cur["key"])
+            self.show_scores("sg_pause", game=self.sg_board_key())
         elif kind == "ok" and idx == 3:
             self.set_state(self.sg_home, reset=False)
 
@@ -159,7 +192,7 @@ class MoreGamesUI:
         if kind == "ok" and idx == 0:
             self.start_more_game(self.sg_cur)
         elif kind == "ok" and idx == 1:
-            self.show_scores("sg_over", game=self.sg_cur["key"])
+            self.show_scores("sg_over", game=self.sg_board_key())
         elif kind == "back" or (kind == "ok" and idx == 2):
             self.set_state(self.sg_home, reset=False)
 
@@ -183,10 +216,12 @@ class MoreGamesUI:
             self.sg_fail("playing")
             return
         if over:
-            scores = self.board(self.sg_cur["key"])
+            self.sg_remember_mode()
+            key = self.sg_board_key()
+            scores = self.board(key)
             if score > 0 and scores.qualifies(score):
                 self.entry_ctx = {"scores": scores, "score": score, "lines": score,
-                                  "level": 1, "ret": "sg_over", "game": self.sg_cur["key"]}
+                                  "level": 1, "ret": "sg_over", "game": key}
                 self.cursor = 0
                 self.set_state("entry")
             else:
