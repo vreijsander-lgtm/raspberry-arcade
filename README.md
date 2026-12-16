@@ -83,8 +83,9 @@ its own top 10. In multiplayer, the host picks the mode in the lobby.
 | | TURBO | Faster and harder: quicker shots, closer together, new enemies sooner | ❌ single player only |
 | | RANDOM | Every enemy can come from the very first shot, in a random order | ❌ single player only |
 
-Core Guard is a game from the `more_games/` folder: you pick its mode on its own start screen
-(stick LEFT / RIGHT, B2 to start), and the arcade remembers it for PLAY AGAIN.
+Core Guard is a game from the `more_games/` folder with its own menu: PLAY GAME,
+`MODE < … >` (stick LEFT / RIGHT) and HOW TO PLAY (every enemy and what it does).
+The arcade remembers the mode for PLAY AGAIN.
 
 ---
 

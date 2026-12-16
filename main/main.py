@@ -419,7 +419,7 @@ RANDOM_ITEM = "RANDOM"
 OWN_BACKGROUND = ("games", "main", "sh_main",
                   "pu_main", "pu_play", "pu_pause", "pu_over",
                   "st_main", "st_play", "st_pause", "st_over",
-                  "sg_menu", "sg_play", "sg_pause", "sg_over")
+                  "sg_play", "sg_pause", "sg_over")
 # screens that show a game: sky behind it, but no neon grid
 GAME_VIEWS = ("play", "pause", "gameover", "sh_play", "sh_pause", "sh_over",
               "mp_play", "mp_countdown", "host_watch")
@@ -516,7 +516,6 @@ class App(ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
             "st_main": Menu(["SINGLE PLAYER", "SCOREBOARD", "BACK"]),
             "st_pause": Menu(["RESUME", "RESTART", "SCOREBOARD", "MAIN MENU"]),
             "st_over": Menu(["PLAY AGAIN", "SCOREBOARD", "MAIN MENU"]),
-            "sg_menu": Menu(["SINGLE PLAYER", "MODE", "SCOREBOARD", "BACK"]),
             "sg_pause": Menu(["RESUME", "RESTART", "SCOREBOARD", "MAIN MENU"]),
             "sg_over": Menu(["PLAY AGAIN", "SCOREBOARD", "MAIN MENU"]),
             "mp": Menu(["PLAY WITHOUT HOST", "JOIN A GAME", "BACK"]),
@@ -628,8 +627,6 @@ class App(ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
         return GAME_MODES[game][self.mode_idx[game]][0]
 
     def mode_desc(self, which):
-        if which == "sg_menu":
-            return self.sg_mode_desc()
         game = MENU_GAME.get(which)
         return GAME_MODES[game][self.mode_idx[game]][1] if game else ""
 
@@ -717,7 +714,7 @@ class App(ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
         elif kind == "ok" and idx == len(self.games):
             self.start_roll()
 
-    def open_game(self, state, direct=False):
+    def open_game(self, state):
         """A card was picked: open the folder or the game's menu, or for a
         more_games/ game ("sg:<key>") start it right away."""
         if state == "folder":
@@ -725,11 +722,7 @@ class App(ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
         elif state.startswith("sg:"):
             if self.state in ("games", "folder"):
                 self.sg_home = self.state         # BACK leads here again
-            entry = self.sg_entry(state[3:])
-            if entry and entry["modes"] and not direct:
-                self.open_sg_menu(entry)          # a game with modes: its menu first
-            else:
-                self.start_more_game(entry)
+            self.start_more_game(self.sg_entry(state[3:]))
         else:
             self.set_state(state)
 
@@ -771,7 +764,7 @@ class App(ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
                 self.sg_home = "folder"
                 name, state = random.choice(self.folder_games)
             if state.startswith("sg:"):
-                self.open_game(state, direct=True)    # RANDOM starts it right away
+                self.open_game(state)
                 return
             self.set_state(state)                 # BACK from the game leads to its menu
             getattr(self, GAME_STARTS[state])()
@@ -1464,8 +1457,6 @@ class App(ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
                 self.screen.blit(self.sprite(COLORS[ch], cell), (x + c * cell, y + r * cell))
 
     def menu_label(self, i, item):
-        if self.state == "sg_menu":
-            return self.sg_menu_label(item)
         if item == "MODE" and self.state in MENU_GAME:
             return "MODE  <  %s  >" % self.mode_of(MENU_GAME[self.state])
         if self.state in ("main", "sh_main"):

@@ -612,14 +612,12 @@ class TitleUI:
             self.draw_pulsar_scene(t)
         elif which == "st_main":
             self.draw_toss_scene(t)
-        elif which == "sg_menu":
-            pass                                  # a more_games/ game: just the stars
         else:
             self.draw_space_fight(t)
 
         bob = int(4 * math.sin(t * 1.6))
         scr.blit(m["brand"], m["brand"].get_rect(center=(cx, 42)))
-        logo = self.sg_logo() if which == "sg_menu" else m["logo_" + which]
+        logo = m["logo_" + which]
         if len(logo) == 1:
             scr.blit(logo[0], logo[0].get_rect(center=(cx, 160 + bob)))
         else:
@@ -636,32 +634,6 @@ class TitleUI:
             self.text("MODE: " + desc, self.font_tiny, GOLD, (cx, H - 50), "center")
         self.text("UP / DOWN : CHOOSE     B2 : OK     B1 : BACK", self.font_tiny,
                   (200, 190, 240), (cx, H - 22), "center")
-
-    def sg_logo(self):
-        """The logo of a more_games/ game with a menu: its title in neon, one or two
-        lines (like SPACE / SHOOTER), made once per game."""
-        cache = self.__dict__.setdefault("_sg_logos", {})
-        key = self.sg_cur["key"]
-        if key not in cache:
-            words = self.sg_cur["title"].split()
-            lines = [" ".join(words)] if len(words) != 2 else words
-            f = pygame.font.Font(None, 118)
-            out = []
-            for word, top, bottom, glow in zip(
-                    lines, ((225, 245, 255), (255, 250, 215)), ((60, 140, 255), (225, 130, 20)),
-                    (NEON_CYAN, NEON_PINK)):
-                grad = self._gradient_text(f, word, top, bottom, 5)
-                shadow = self._spaced(f, word, (40, 0, 50), 5)
-                both = pygame.Surface((grad.get_width(), grad.get_height() + 6), pygame.SRCALPHA)
-                both.blit(shadow, (0, 6))
-                both.blit(grad, (0, 0))
-                if both.get_width() > W - 60:          # long titles: make it fit
-                    scale = (W - 60) / float(both.get_width())
-                    both = pygame.transform.smoothscale(
-                        both, (W - 60, int(both.get_height() * scale)))
-                out.append(self._neon(both, glow, 26, 3))
-            cache[key] = out
-        return cache[key]
 
     def draw_menu_button(self, label, sel, y, t, m):
         scr = self.screen

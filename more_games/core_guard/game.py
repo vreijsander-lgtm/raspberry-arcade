@@ -18,7 +18,11 @@ HOW TO PLAY
     WHITE SPLITTER when you block it, it breaks into 2 SHARDS that come back
                    from the two gates next to it
 
-MODES (pick one with the stick LEFT / RIGHT on the start screen; each has its own top 10)
+THE MENU (before every round)
+    PLAY GAME, MODE < ... > and HOW TO PLAY. UP / DOWN chooses, B2 picks,
+    LEFT / RIGHT changes the mode. HOW TO PLAY shows every enemy and what it does.
+
+MODES (picked in the menu; each has its own top 10)
     NORMAL  the normal game: new enemies come one by one as your score goes up
     TURBO   faster and harder: shots are quicker, come closer together, and the
             new enemies come sooner
@@ -101,6 +105,7 @@ MODE_SETTINGS = {
 }
 RANDOM_WEIGHT = 3       # in RANDOM every enemy comes this often (all the same)
 
+
 # colours (red, green, blue)
 CYAN = (60, 240, 255)
 PINK = (255, 60, 170)
@@ -111,6 +116,10 @@ ORANGE = (255, 140, 40)
 RED = (255, 50, 70)
 BLUE = (90, 150, 255)
 WHITE = (240, 240, 255)
+
+
+MENU = ["PLAY GAME", "MODE", "HOW TO PLAY"]
+MODE_COLOURS = {"NORMAL": CYAN, "TURBO": RED, "RANDOM": ORANGE}
 
 
 def dim(colour, amount=0.3):
@@ -139,7 +148,7 @@ KINDS = {
     "phantom": dict(name="PHANTOM", colour=BLUE,   speed=1.0,  size=11, unlock=70, weight=3,  hits=1,
                     tip="FADES OUT: REMEMBER ITS LANE"),
     "splitter": dict(name="SPLITTER", colour=WHITE, speed=0.8, size=15, unlock=85, weight=2,  hits=1,
-                     tip="BLOCK IT AND 2 SHARDS COME FROM THE SIDES"),
+                     tip="SPLITS INTO 2 SHARDS FROM THE SIDES"),
     # shards only come out of a splitter, so they are not in ORDER
     "shard":   dict(name="SHARD",   colour=WHITE,  speed=1.3,  size=7,  unlock=0,  weight=0,  hits=1,
                     tip=""),
@@ -235,7 +244,9 @@ class Game:
         self.score = 0           # >>> ARCADE NEEDS THIS: the arcade saves the top 10
         self.game_over = False   # >>> ARCADE NEEDS THIS: set True when the round ends
 
-        self.state = "ready"     # "ready", "playing" or "crashed"
+        self.state = "ready"     # "ready" (the menu), "playing" or "crashed"
+        self.choice = 0          # which menu line is picked
+        self.page = "menu"       # "menu" or "help" (HOW TO PLAY)
         self.time = 0            # for animations
         self.now = 0             # play time: shots are planned on this clock
         self.lives = LIVES
@@ -272,7 +283,7 @@ class Game:
     def update(self, dt, pressed, held):
         self.time += dt
         if self.state == "ready":
-            self.pick_mode(pressed)
+            self.menu_input(pressed)
         else:
             self.steer(pressed, held)
         if self.state == "playing":
@@ -292,25 +303,45 @@ class Game:
         self.flash = max(0, self.flash - dt)
         self.animate(dt)
 
-    def pick_mode(self, pressed):
-        """Start screen: LEFT / RIGHT picks the mode, B2 (or UP / DOWN) starts."""
+    def menu_input(self, pressed):
+        """The menu: UP / DOWN chooses, B2 picks, LEFT / RIGHT changes the mode."""
         if self.mode not in MODE_LIST:
             self.mode = MODE_LIST[0]
+        if self.page == "help":
+            if pressed & {"button2", "left", "right"}:
+                self.page = "menu"
+            return
+        if "up" in pressed:
+            self.choice = (self.choice - 1) % len(MENU)
+        if "down" in pressed:
+            self.choice = (self.choice + 1) % len(MENU)
+        item = MENU[self.choice]
         step = ("right" in pressed) - ("left" in pressed)
-        if step:
+        if item == "MODE" and "button2" in pressed:
+            step = 1
+        if item == "MODE" and step:
             self.mode = MODE_LIST[(MODE_LIST.index(self.mode) + step) % len(MODE_LIST)]
-        if pressed & {"button2", "up", "down"}:
-            self.settings = MODE_SETTINGS[self.mode]
-            if self.mode == "RANDOM":
-                self.unlocked = list(ORDER)      # everything can come right away
-            self.state = "playing"
+        elif item == "PLAY GAME" and "button2" in pressed:
+            self.start()
+        elif item == "HOW TO PLAY" and "button2" in pressed:
+            self.page = "help"
+
+    def start(self):
+        self.settings = MODE_SETTINGS[self.mode]
+        if self.mode == "RANDOM":
+            self.unlocked = list(ORDER)          # everything can come right away
+        self.state = "playing"
+        self.show_banner("GO!", MODE_COLOURS.get(self.mode, WHITE), "STICK TURNS YOUR SHIELD")
 
     def animate(self, dt):
         """Things that only change the look, not the game."""
         self.shake = max(0, self.shake - dt)
         self.score_pop = max(0, self.score_pop - dt * 4)
-        turn = (lane_angle(self.shield) - self.shield_look + math.pi) % math.tau - math.pi
-        self.shield_look += turn * min(1, dt * 35)
+        if self.state == "ready":
+            self.shield_look += dt * 1.6        # in the menu the shield circles around
+        else:
+            turn = (lane_angle(self.shield) - self.shield_look + math.pi) % math.tau - math.pi
+            self.shield_look += turn * min(1, dt * 35)
         for pop in self.pops:
             pop[2] += dt
         self.pops = [pop for pop in self.pops if pop[2] < 0.25]
@@ -525,6 +556,9 @@ class Game:
             light = self.flash / 0.35
             screen.fill((int(55 * light), 0, int(14 * light)), special_flags=pygame.BLEND_RGB_ADD)
 
+        if self.state == "ready":
+            self.draw_menu(screen)
+            return
         self.draw_score(screen)
         if self.banner:
             title, colour, tip, left = self.banner
@@ -532,24 +566,72 @@ class Game:
                 self.write(screen, self.font, title, colour, 192)
             self.write(screen, self.small_font, tip, WHITE, 222, halo=False)
         self.draw_bottom(screen)
-        if self.state == "ready":
-            self.draw_help(screen)
 
-    def draw_help(self, screen):
-        self.write(screen, self.title_font, "CORE GUARD", CYAN, 205)
-        colour = {"NORMAL": CYAN, "TURBO": RED, "RANDOM": ORANGE}.get(self.mode, WHITE)
-        self.write(screen, self.small_font, "MODE", dim(WHITE, 0.6), 612, halo=False)
-        self.write(screen, self.font, "<   %s   >" % self.mode, colour, 645)
-        self.write(screen, self.small_font, MODE_SETTINGS.get(self.mode, MODE_SETTINGS["NORMAL"])["about"],
-                   WHITE, 678, halo=False)
-        if int(self.time * 2) % 2 == 0:
-            self.write(screen, self.font, "PRESS B2 TO START", YELLOW, 790)
-        self.write(screen, self.small_font, "STICK TURNS YOUR SHIELD", WHITE, 830, halo=False)
-        self.write(screen, self.small_font, "BLOCK THE SHOTS FROM THE 4 GATES", WHITE, 858, halo=False)
+    def draw_menu(self, screen):
+        """The menu before a round, on top of the arena."""
+        shade = pygame.Surface((W, H))
+        shade.fill((10, 6, 24))
+        screen.blit(shade, (0, 0), special_flags=pygame.BLEND_RGB_SUB)
+        bob = math.sin(self.time * 1.6) * 4
+        self.write(screen, self.big_font, "CORE", CYAN, 105 + bob, glow_colour=CYAN)
+        self.write(screen, self.big_font, "GUARD", PINK, 192 + bob, glow_colour=PINK)
+        if self.page == "help":
+            self.draw_how_to_play(screen)
+            return
+        for i, item in enumerate(MENU):
+            label = item
+            colour = WHITE
+            if item == "MODE":
+                label = "MODE   <  %s  >" % self.mode
+                colour = MODE_COLOURS.get(self.mode, WHITE)
+            self.draw_button(screen, label, colour, 628 + i * 74, i == self.choice)
+        about = MODE_SETTINGS.get(self.mode, MODE_SETTINGS["NORMAL"])["about"]
+        self.write(screen, self.small_font, "MODE: " + about, YELLOW, 866, halo=False)
+        self.write(screen, self.small_font, "UP / DOWN : CHOOSE     B2 : OK", dim(WHITE, 0.7), 904, halo=False)
+        self.write(screen, self.small_font, "LEFT / RIGHT : MODE", dim(WHITE, 0.7), 930, halo=False)
 
-    def write(self, screen, font, text, colour, y, halo=True, x=W // 2):
+    def draw_button(self, screen, label, colour, y, chosen):
+        """One neon menu button."""
+        rect = pygame.Rect(0, 0, 360, 56)
+        rect.center = (W // 2, y)
+        if chosen:
+            pulse = 0.6 + 0.4 * math.sin(self.time * 5)
+            glow(screen, dim(CYAN, 0.35 * pulse), (rect.left + 30, y), 60)
+            glow(screen, dim(CYAN, 0.35 * pulse), (rect.right - 30, y), 60)
+        pygame.draw.rect(screen, (16, 10, 40), rect, border_radius=16)
+        pygame.draw.rect(screen, CYAN if chosen else (70, 50, 130), rect, 3 if chosen else 2,
+                         border_radius=16)
+        if chosen:
+            x = rect.left - 26 + math.sin(self.time * 6) * 4
+            pygame.draw.polygon(screen, YELLOW, [(x, y - 11), (x + 14, y), (x, y + 11)])
+        self.write(screen, self.font, label, colour if chosen else dim(colour, 0.75), y,
+                   halo=chosen)
+
+    def draw_how_to_play(self, screen):
+        """HOW TO PLAY: the rules and every enemy with its real look."""
+        panel = pygame.Rect(18, 250, W - 36, 620)
+        pygame.draw.rect(screen, (12, 8, 32), panel, border_radius=18)
+        pygame.draw.rect(screen, (90, 60, 170), panel, 2, border_radius=18)
+        self.write(screen, self.font, "HOW TO PLAY", YELLOW, 282)
+        self.write(screen, self.small_font, "STICK: TURN YOUR SHIELD   BLOCK = 1 POINT", WHITE, 318,
+                   halo=False)
+        self.write(screen, self.small_font, "A SHOT THAT GETS THROUGH COSTS A LIFE (3)", WHITE, 344,
+                   halo=False)
+        for i, kind in enumerate(ORDER):
+            info = KINDS[kind]
+            y = 392 + i * 58
+            draw_shape(screen, kind, 72, y, math.pi, min(info["size"], 12), info["hits"], 0, self.time)
+            self.write_left(screen, self.font, info["name"], info["colour"], 112, y - 11)
+            self.write_left(screen, self.small_font, info["tip"], dim(WHITE, 0.85), 112, y + 13)
+        self.write(screen, self.small_font, "B2 : BACK", dim(WHITE, 0.7), 930, halo=False)
+
+    def write_left(self, screen, font, text, colour, x, y):
+        image = font.render(text, True, colour)
+        screen.blit(image, image.get_rect(midleft=(x, y)))
+
+    def write(self, screen, font, text, colour, y, halo=True, x=W // 2, glow_colour=None):
         """Neon text in the middle of the screen at height y (with a soft glow)."""
-        image, shine = neon_text(font, text, colour)
+        image, shine = neon_text(font, text, colour, glow_colour)
         if halo:
             screen.blit(shine, shine.get_rect(center=(x, y)), special_flags=pygame.BLEND_RGB_ADD)
         screen.blit(image, image.get_rect(center=(x, y)))

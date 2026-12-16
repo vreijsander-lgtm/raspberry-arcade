@@ -64,13 +64,10 @@ def find_more_games():
                       "author": _clean(info["AUTHOR"], 24),
                       "about": _clean(info["DESCRIPTION"], 44),
                       "score_name": _clean(info["SCORE_NAME"], 8) or "POINTS",
-                      # optional MODES = "NORMAL: THE NORMAL GAME, TURBO: FASTER": the first
-                      # is the normal game, every other mode gets its own top 10 (see
-                      # sg_board_key). A game with modes gets a menu like Tetris (sg_menu).
-                      "modes": [m for m in (_clean(x.split(":")[0], 12)
-                                            for x in info["MODES"].split(",")) if m][:8],
-                      "mode_about": {_clean(x.split(":")[0], 12): _clean(x.split(":", 1)[1], 44)
-                                     for x in info["MODES"].split(",") if ":" in x}})
+                      # optional MODES = "NORMAL, TURBO": the first is the normal game,
+                      # every other mode gets its own top 10 (see sg_board_key)
+                      "modes": [m for m in (_clean(x, 12) for x in info["MODES"].split(","))
+                                if m][:8]})
     return found
 
 
@@ -138,56 +135,6 @@ class MoreGamesUI:
             if folder in sys.path:
                 sys.path.remove(folder)
 
-    # ------------------------------------------------------------------
-    # The menu of a game with modes (like Tetris): SINGLE PLAYER, MODE, ...
-    # ------------------------------------------------------------------
-    def open_sg_menu(self, entry):
-        self.sg_cur = entry
-        self.sg_obj = None
-        self.set_state("sg_menu")
-
-    def sg_menu_mode(self):
-        """The mode picked in the menu (the one played last time, or the first)."""
-        modes = self.sg_cur["modes"]
-        mode = self.sg_last_mode.get(self.sg_cur["key"])
-        return mode if mode in modes else modes[0]
-
-    def sg_main_menu(self):
-        """Where MAIN MENU goes: the game's own menu if it has one."""
-        if self.sg_cur and self.sg_cur["modes"]:
-            self.open_sg_menu(self.sg_cur)
-        else:
-            self.set_state(self.sg_home, reset=False)
-
-    def handle_sg_menu(self, presses):
-        r = self.menus["sg_menu"].handle(presses)
-        if not r:
-            return
-        kind, idx = r
-        item = self.menus["sg_menu"].items[idx]
-        if item == "MODE" and kind in ("left", "right", "ok"):
-            modes = self.sg_cur["modes"]
-            step = -1 if kind == "left" else 1
-            new = modes[(modes.index(self.sg_menu_mode()) + step) % len(modes)]
-            self.sg_last_mode[self.sg_cur["key"]] = new
-        elif kind == "back" or (kind == "ok" and item == "BACK"):
-            self.set_state(self.sg_home, reset=False)
-        elif kind == "ok" and item == "SINGLE PLAYER":
-            self.start_more_game(self.sg_cur)
-        elif kind == "ok" and item == "SCOREBOARD":
-            self.show_scores("sg_menu", game=self.sg_mode_key(self.sg_cur, self.sg_menu_mode()))
-
-    def draw_sg_menu(self):
-        self.draw_game_menu("sg_menu", self.menus["sg_menu"], top=375)
-
-    def sg_menu_label(self, item):
-        if item == "MODE":
-            return "MODE  <  %s  >" % self.sg_menu_mode()
-        return item
-
-    def sg_mode_desc(self):
-        return self.sg_cur["mode_about"].get(self.sg_menu_mode(), "") if self.sg_cur else ""
-
     def start_more_game(self, entry=None):
         if entry is None:
             entry = self.sg_games[self.sg_sel]
@@ -235,7 +182,7 @@ class MoreGamesUI:
         elif kind == "ok" and idx == 2:
             self.show_scores("sg_pause", game=self.sg_board_key())
         elif kind == "ok" and idx == 3:
-            self.sg_main_menu()
+            self.set_state(self.sg_home, reset=False)
 
     def handle_sg_over(self, presses):
         r = self.menus["sg_over"].handle(presses)
@@ -247,7 +194,7 @@ class MoreGamesUI:
         elif kind == "ok" and idx == 1:
             self.show_scores("sg_over", game=self.sg_board_key())
         elif kind == "back" or (kind == "ok" and idx == 2):
-            self.sg_main_menu()
+            self.set_state(self.sg_home, reset=False)
 
     def handle_sg_error(self, presses):
         if "button1" in presses or "button2" in presses:
