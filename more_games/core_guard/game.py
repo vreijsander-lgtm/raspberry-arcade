@@ -257,6 +257,10 @@ class Game:
         self.next_slot = 1.2     # earliest arrival for the next planned shot
         self.mode = MODE_LIST[0]  # >>> the arcade reads this to pick the right top 10
         self.settings = MODE_SETTINGS[self.mode]
+        # optional: the arcade fills these in with the best score (and who got it) of
+        # every mode, so the menu can show the score to beat. Empty = no scores yet.
+        self.best_scores = {}    # mode -> best score, e.g. {"NORMAL": 184}
+        self.best_names = {}     # mode -> who got it, e.g. {"NORMAL": "SANDER"}
         self.unlocked = ["dart"]  # the kinds that can come now
         self.seen = []           # the kinds that have come so far (for the list at the bottom)
         self.must_show = None    # a kind that just unlocked: plan it next
@@ -585,10 +589,24 @@ class Game:
                 label = "MODE   <  %s  >" % self.mode
                 colour = MODE_COLOURS.get(self.mode, WHITE)
             self.draw_button(screen, label, colour, 628 + i * 74, i == self.choice)
+        self.draw_best(screen)
         about = MODE_SETTINGS.get(self.mode, MODE_SETTINGS["NORMAL"])["about"]
         self.write(screen, self.small_font, "MODE: " + about, YELLOW, 866, halo=False)
         self.write(screen, self.small_font, "UP / DOWN : CHOOSE     B2 : OK", dim(WHITE, 0.7), 904, halo=False)
         self.write(screen, self.small_font, "LEFT / RIGHT : MODE", dim(WHITE, 0.7), 930, halo=False)
+
+    def draw_best(self, screen):
+        """The score to beat in the picked mode (the arcade tells us, see best_scores)."""
+        best = self.best_scores.get(self.mode, 0)
+        if best:
+            self.write(screen, self.font, "BEST  %d" % best, YELLOW, 268)
+            name = self.best_names.get(self.mode, "")
+            if name:
+                self.write(screen, self.small_font, name, MODE_COLOURS.get(self.mode, WHITE),
+                           298, halo=False)
+        else:
+            self.write(screen, self.small_font, "NO BEST SCORE YET - BE THE FIRST!",
+                       dim(YELLOW, 0.8), 268, halo=False)
 
     def draw_button(self, screen, label, colour, y, chosen):
         """One neon menu button."""

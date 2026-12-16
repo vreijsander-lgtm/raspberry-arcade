@@ -148,10 +148,26 @@ class MoreGamesUI:
             last = self.sg_last_mode.get(entry["key"])
             if last and hasattr(self.sg_obj, "mode"):
                 self.sg_obj.mode = last           # start in the mode played last time
+            self.sg_give_best(entry, self.sg_obj)
         except Exception:
             self.sg_fail("loading")
             return
         self.set_state("sg_play")
+
+    def sg_give_best(self, entry, game):
+        """A game may not read the arcade's score files itself (game_rules.py), so the
+        arcade tells it: if its Game has best_scores (and best_names) dicts, they get
+        the top score (and name) of every mode. A game without MODES gets one key: "".
+        """
+        if not isinstance(getattr(game, "best_scores", None), dict):
+            return
+        names = getattr(game, "best_names", None)
+        for mode in entry["modes"] or [""]:
+            top = self.board(self.sg_mode_key(entry, mode)).entries[:1]
+            if top:
+                game.best_scores[mode] = top[0]["score"]
+                if isinstance(names, dict):
+                    names[mode] = top[0]["name"]
 
     def sg_entry(self, key):
         """The more_games/ game with this key (from its start screen card)."""

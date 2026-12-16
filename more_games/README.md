@@ -150,6 +150,19 @@ MODES = "NORMAL, TURBO, RANDOM"
         self.mode = "NORMAL"     # in Game.__init__: change it when the player picks a mode
 ```
 
+**Best score (optional).** Want to show the score to beat on your start screen? Your game
+may not read the arcade's score files, but the arcade can tell you. Put these two empty
+dicts in `Game.__init__`; right after it makes your Game, the arcade fills them with the
+top score and name of every mode (a game without `MODES` gets the key `""`). They stay
+empty when nobody has scored yet, and when you test your game on its own.
+
+```python
+        self.best_scores = {}    # e.g. {"NORMAL": 184, "TURBO": 52}
+        self.best_names = {}     # e.g. {"NORMAL": "SANDER", "TURBO": "KIM"}
+...
+        best = self.best_scores.get(self.mode, 0)   # in draw: 0 = no score yet
+```
+
 It also needs a class called `Game` with three parts:
 
 ```python

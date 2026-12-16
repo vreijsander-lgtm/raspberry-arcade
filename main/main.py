@@ -537,6 +537,8 @@ class App(ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
         self.highlight = None
         self.scores_return = "main"
         self.scores_game = "tetris"       # which scoreboard the scores screen shows
+        self.scores_slide = None          # (old board key, -1 / 1, start time): swipe animation
+        self.score_card = None            # see-through surface the sliding cards are drawn on
         self.entry_ctx = None             # what the name-entry screen is saving
         self.notice = ("", 0.0)
 
@@ -663,6 +665,7 @@ class App(ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
     def show_scores(self, return_to, highlight=None, game="tetris"):
         self.scores_return = return_to
         self.scores_game = game
+        self.scores_slide = None
         self.highlight = highlight
         self.set_state("scores")
 
@@ -873,6 +876,30 @@ class App(ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
     def handle_scores(self, presses):
         if any(a in ("button1", "button2") for a in presses):
             self.set_state(self.scores_return, reset=False)
+            return
+        step = ("right" in presses) - ("left" in presses)
+        modes = self.score_modes(self.scores_game)
+        if step and len(modes) > 1:             # LEFT / RIGHT: the other modes' boards
+            keys = [k for _m, k in modes]
+            idx = keys.index(self.scores_game) if self.scores_game in keys else 0
+            self.scores_slide = (self.scores_game, step, time.monotonic())
+            self.scores_game = keys[(idx + step) % len(keys)]
+
+    def score_modes(self, key):
+        """[(mode, board key)] of every mode of the game that board `key` is of
+        (one item for a game without modes)."""
+        extra = self.sg_of_key(key)
+        if extra:
+            return [(m, self.sg_mode_key(extra, m)) for m in extra["modes"] or [""]]
+        base = key.split("_")[0]
+        if base in GAME_MODES:
+            return [(m, self.board_key(base, m)) for m, _d in GAME_MODES[base]]
+        return [("", key)]
+
+    def sg_of_key(self, key):
+        """The more_games/ game a board key belongs to (None for the arcade's games)."""
+        return next((g for g in self.sg_games
+                     if key == g["key"] or key.startswith(g["key"] + "_")), None)
 
     def entry_begin(self):
         """Name keyboard opens: keep the last name, cursor on OK if there is one."""
@@ -1555,23 +1582,89 @@ class App(ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
         self.draw_menu(self.menus["gameover"], "GAME OVER",
                        lines=["SCORE  %d" % self.game.score], top=330)
 
+    SLIDE_TIME = 0.32                   # seconds a scoreboard swipe takes
+
     def draw_scores(self):
         cx = W // 2
         key = self.scores_game
+        img = self.neon_title("SCOREBOARD", (255, 170, 40), color=(255, 240, 200))
+        self.screen.blit(img, img.get_rect(center=(cx, 62)))
+        modes = self.score_modes(key)
+        keys = [k for _m, k in modes]
+        idx = keys.index(key) if key in keys else 0
+        slide = self.scores_slide
+        p = 1.0
+        if slide:
+            p = min(1.0, (time.monotonic() - slide[2]) / self.SLIDE_TIME)
+            if p >= 1.0:
+                self.scores_slide = slide = None
+        if slide:
+            # swipe: the old card slides out to one side, the new one comes in from the other
+            ease = 1 - (1 - p) ** 3
+            old, step = slide[0], slide[1]
+            if self.score_card is None:
+                self.score_card = pygame.Surface((W, H), pygame.SRCALPHA).convert_alpha()
+            screen = self.screen
+            try:
+                for k, x in ((old, -step * W * ease), (key, step * W * (1 - ease))):
+                    self.score_card.fill((0, 0, 0, 0))
+                    self.screen = self.score_card
+                    self.draw_score_card(k, len(modes) > 1)
+                    screen.blit(self.score_card, (int(x), 0))
+            finally:
+                self.screen = screen
+        else:
+            self.draw_score_card(key, len(modes) > 1)
+        if len(modes) > 1:
+            self.draw_mode_dots(modes, idx)
+            self.text("LEFT / RIGHT : OTHER MODES     B1 / B2 : BACK", self.font_tiny,
+                      (200, 190, 240), (cx, H - 22), "center")
+        else:
+            self.text("B1 / B2 : BACK", self.font_tiny, (200, 190, 240), (cx, H - 22), "center")
+
+    def draw_mode_dots(self, modes, idx):
+        """Arrows beside the game's name and a dot for every mode under the board."""
+        cx = W // 2
+        t = time.monotonic()
+        nudge = int(3 * math.sin(t * 5))
+        for side in (-1, 1):                    # < and > next to the title line
+            x = cx + side * (W // 2 - 26 - nudge)
+            pygame.draw.polygon(self.screen, GOLD, [(x + side * 9, 112), (x - side * 7, 101),
+                                                    (x - side * 7, 123)])
+        y = 800
+        gap = 30
+        for i, (mode, _k) in enumerate(modes):
+            x = cx + int((i - (len(modes) - 1) / 2.0) * gap)
+            if i == idx:
+                pygame.draw.circle(self.screen, GOLD, (x, y), 9)
+                pygame.draw.circle(self.screen, WHITE, (x, y), 9, 2)
+            else:
+                pygame.draw.circle(self.screen, (110, 100, 160), (x, y), 6)
+        name = modes[idx][0] or "CLASSIC"
+        self.text("%s   %d / %d" % (name, idx + 1, len(modes)), self.font_small, NEON_CYAN,
+                  (cx, y + 30), "center")
+        # the modes before and after, small, so you know where LEFT / RIGHT goes
+        if len(modes) > 2 or idx > 0:
+            self.text("< " + (modes[idx - 1][0] or "CLASSIC"), self.font_tiny, (150, 140, 200),
+                      (34, y + 30), "midleft")
+        if len(modes) > 2 or idx < len(modes) - 1:
+            self.text((modes[(idx + 1) % len(modes)][0] or "CLASSIC") + " >", self.font_tiny,
+                      (150, 140, 200), (W - 34, y + 30), "midright")
+
+    def draw_score_card(self, key, show_mode=False):
+        """One game mode's top 10 (the part of the scoreboard that swipes)."""
+        cx = W // 2
         base = key.split("_")[0]
         shooter = base == "shooter"
         scores = self.board(key)
         mode = next((m for m, _d in GAME_MODES.get(base, [])
                      if self.board_key(base, m) == key), "CLASSIC")
-        img = self.neon_title("SCOREBOARD", (255, 170, 40), color=(255, 240, 200))
-        self.screen.blit(img, img.get_rect(center=(cx, 62)))
-        extra = next((g for g in self.sg_games
-                      if key == g["key"] or key.startswith(g["key"] + "_")), None)
+        extra = self.sg_of_key(key)
         if extra:                                       # a more_games/ game, maybe a mode
-            mode = next((m for m in extra["modes"][1:] if self.sg_mode_key(extra, m) == key),
+            mode = next((m for m in extra["modes"] if self.sg_mode_key(extra, m) == key),
                         "CLASSIC")
         title = extra["title"] if extra else GAME_TITLES.get(base, "TETRIS")
-        self.text(title + ("" if mode == "CLASSIC" else "  -  " + mode),
+        self.text(title + ("  -  " + mode if show_mode else ""),
                   self.font_small, NEON_CYAN,
                   (cx, 112), "center")
         self.text("NAME", self.font_small, HUD_LABEL, (100, 140))
@@ -1602,7 +1695,6 @@ class App(ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
             self.text(str(e["score"]), self.font_med, col, (380, y), "midright")
             if not extra:
                 self.text(str(e["lines"]), self.font_med, (190, 180, 230), (500, y), "midright")
-        self.text("B1 / B2 : BACK", self.font_tiny, (200, 190, 240), (cx, H - 22), "center")
 
     def key_rect(self, r, c):
         """Where key (row, col) of the name keyboard is on the screen."""
