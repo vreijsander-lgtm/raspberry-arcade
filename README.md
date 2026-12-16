@@ -56,7 +56,7 @@ Student games on the arcade now:
 | Game | Made by | What it is |
 |------|---------|------------|
 | **Blip Dash** | ICT Academie (the example game to copy) | Hop with B2 through the gaps; slide the green gates out of the way with the stick. |
-| **Core Guard** | ICT Academie | Turn a shield around your core with the stick and block the shots from four gates. New enemies keep coming: bouncers to block twice, chargers that dash, phantoms that fade out, splitters that break into shards. 3 lives. |
+| **Core Guard** | Sander | Turn a shield around your core with the stick and block the shots from four gates. New enemies keep coming: bouncers to block twice, chargers that dash, phantoms that fade out, splitters that break into shards. 3 lives. Three modes (see below). |
 | **Hoger-Lager** | Finn Blokker | Is the next card higher or lower? Stick up or down. |
 | **Night Hop** | Johan | A fox hops up through a city at night: dodge cars, trams and trains, ride logs and boats, and stay ahead of the dark. |
 
@@ -79,6 +79,12 @@ its own top 10. In multiplayer, the host picks the mode in the lobby.
 | | SHRINK | Your paddle shrinks with every point | ✅ |
 | | BRICKS | A brick breaker: a smash plows straight through | ❌ single player only |
 | **Star Toss** | *(one mode)* | Hold to spin, let go to throw | ❌ single player only |
+| **Core Guard** | NORMAL | New enemies come one by one as your score goes up | ❌ single player only |
+| | TURBO | Faster and harder: quicker shots, closer together, new enemies sooner | ❌ single player only |
+| | RANDOM | Every enemy can come from the very first shot, in a random order | ❌ single player only |
+
+Core Guard is a game from the `more_games/` folder: you pick its mode on its own start screen
+(stick LEFT / RIGHT, B2 to start), and the arcade remembers it for PLAY AGAIN.
 
 ---
 
@@ -247,7 +253,7 @@ picade/
 ├── startoss/      Star Toss
 ├── host/          the arcade host Pi: live view of everyone + the arcade's own Wi-Fi
 ├── more_games/    games added by other people (see more_games/README.md to add yours)
-├── cabinet/       3D-printable cabinet (STL files + make_cabinet.py that makes them)
+├── 3d prints/     3D prints: the cabinet and a case for the host Pi (see 3d prints/README.md)
 └── update/        the tool that updates your Pis from your PC (runs on the PC)
 ```
 

@@ -139,6 +139,17 @@ DESCRIPTION = "ONE SHORT LINE ABOUT YOUR GAME"
 SCORE_NAME = "POINTS"
 ```
 
+**Modes (optional).** Want more than one way to play, like Tetris has? Add a `MODES` line
+(the first one is the normal game) and keep the mode the player picked in `self.mode`.
+The arcade then keeps a separate top 10 for every mode and starts the next round in the
+same mode. Let the player pick it on your own start screen. See `core_guard` for an example.
+
+```python
+MODES = "NORMAL, TURBO, RANDOM"
+...
+        self.mode = "NORMAL"     # in Game.__init__: change it when the player picks a mode
+```
+
 It also needs a class called `Game` with three parts:
 
 ```python
