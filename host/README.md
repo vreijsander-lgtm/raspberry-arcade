@@ -21,7 +21,8 @@ on any Pi.
 ## Setting up the host (once)
 
 You need a Raspberry Pi with **Raspberry Pi OS Bookworm or newer** (64-bit), a screen, and a
-controller or keyboard.
+controller or keyboard. Using a **Raspberry Pi 4B** (like the arcades)? There's a 3D-printable
+case for it in [3d prints/host_case](<../3d prints/host_case/README.md>).
 
 1. Install the arcade on it the normal way (`git clone`, see the main [README](../README.md)).
 2. *(Optional)* change the Wi-Fi name or password in [network.conf](network.conf) **first**.

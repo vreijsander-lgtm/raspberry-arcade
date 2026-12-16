@@ -46,6 +46,11 @@ HORIZON = 838                    # top of the neon grid at the bottom
 # the games' main menus
 MENU_W, MENU_H = 400, 56         # one neon button
 MENU_STEP = 70
+# behind a game's menu: a darker, blurry picture of the game itself
+# (main/previews/<menu>.png, made by main/make_previews.py)
+PREVIEW_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "previews")
+BUTTON_FILL = (16, 10, 40)
+BUTTON_EDGE = (70, 50, 130)
 
 # all other screens
 GRID_Y = 880                     # their neon grid sits a bit lower
@@ -588,8 +593,34 @@ class TitleUI:
         panel = pygame.Surface((MENU_W, MENU_H), pygame.SRCALPHA)
         pygame.draw.rect(panel, PANEL_FILL + (238,), panel.get_rect(), border_radius=16)
         m["panel"] = panel
+        for which in ("main", "sh_main", "pu_main", "st_main"):
+            shot = self._menu_preview(which)
+            if shot is not None:
+                m["preview_" + which] = shot
         self.__dict__["_menu_art"] = m
         return m
+
+    def _menu_preview(self, which):
+        """The game's preview picture: a bit bigger and blurry (so it is not exactly
+        the game), darker, and darkest behind the title and the help text."""
+        try:
+            shot = pygame.image.load(os.path.join(PREVIEW_DIR, which + ".png")).convert()
+        except (pygame.error, FileNotFoundError):
+            return None
+        big = pygame.transform.smoothscale(shot, (int(W * 1.08), int(H * 1.08)))
+        shot = big.subsurface(pygame.Rect((big.get_width() - W) // 2,
+                                          (big.get_height() - H) // 2, W, H)).copy()
+        shot = _blur(shot, 2)
+        for y in range(0, H, 4):
+            light = 0.34                                    # the whole picture darker
+            if y < 300:
+                light *= 0.45 + 0.55 * y / 300.0            # darkest behind the logo
+            elif y > H - 190:
+                light *= 0.45 + 0.55 * (H - y) / 190.0      # and behind the help text
+            c = int(255 * light)
+            shot.fill((c, c, min(255, int(c * 1.15))), (0, y, W, 4),
+                      special_flags=pygame.BLEND_RGB_MULT)
+        return shot
 
     def draw_game_menu(self, which, menu, top):
         """Main menu of one game ("main" = Tetris, "sh_main" = Space Shooter,
@@ -599,14 +630,20 @@ class TitleUI:
         scr = self.screen
         t = time.monotonic()
         cx = W // 2
-        scr.blit(m["bg"], (0, 0))
-        for sx, sy, sp, br, size in a["stars"]:
-            y = (sy + t * sp) % H
-            if y > HORIZON:
-                continue
-            b = int(br * (0.65 + 0.35 * math.sin(t * 2.5 + sx)))
-            pygame.draw.rect(scr, (b, b, min(255, b + 20)), (int(sx), int(y), size, size))
-        if which == "main":
+        preview = m.get("preview_" + which)
+        if preview is not None:
+            scr.blit(preview, (0, 0))                 # the game itself, dark and blurry
+        else:
+            scr.blit(m["bg"], (0, 0))
+            for sx, sy, sp, br, size in a["stars"]:
+                y = (sy + t * sp) % H
+                if y > HORIZON:
+                    continue
+                b = int(br * (0.65 + 0.35 * math.sin(t * 2.5 + sx)))
+                pygame.draw.rect(scr, (b, b, min(255, b + 20)), (int(sx), int(y), size, size))
+        if preview is not None:
+            pass
+        elif which == "main":
             self.draw_falling_pieces(t)
         elif which == "pu_main":
             self.draw_pulsar_scene(t)
@@ -623,35 +660,41 @@ class TitleUI:
         else:
             scr.blit(logo[0], logo[0].get_rect(center=(cx, 125 + bob)))
             scr.blit(logo[1], logo[1].get_rect(center=(cx, 222 + bob)))
-        self.draw_sparkles(t, 280)
+        if preview is None:
+            self.draw_sparkles(t, 280)
 
         for i, item in enumerate(menu.items):
             self.draw_menu_button(self.menu_label(i, item), menu.sel == i,
                                   top + i * MENU_STEP, t, m)
-        self.draw_neon_grid(t)
+        if preview is None:
+            self.draw_neon_grid(t)
         desc = self.mode_desc(which) if hasattr(self, "mode_desc") else ""
         if desc:
-            self.text("MODE: " + desc, self.font_tiny, GOLD, (cx, H - 50), "center")
+            font = self.font_small
+            if font.size("MODE: " + desc)[0] > W - 30:      # long text: smaller letters
+                font = self.font_tiny
+            self.text("MODE: " + desc, font, GOLD, (cx, H - 62), "center")
         self.text("UP / DOWN : CHOOSE     B2 : OK     B1 : BACK", self.font_tiny,
-                  (200, 190, 240), (cx, H - 22), "center")
+                  (200, 190, 240), (cx, H - 24), "center")
 
     def draw_menu_button(self, label, sel, y, t, m):
+        """One neon button (the same look as in the games' own menus)."""
         scr = self.screen
         rect = pygame.Rect(0, 0, MENU_W, MENU_H)
         rect.center = (W // 2, y)
         if sel:
-            glow_col = _mix(NEON_CYAN, NEON_PINK, 0.5 + 0.5 * math.sin(t * 3))
-            for grow, shade in ((14, 0.25), (8, 0.5)):
-                pygame.draw.rect(scr, _mix(SKY_BOTTOM, glow_col, shade),
-                                 rect.inflate(grow, grow), 3, border_radius=20)
-        scr.blit(m["panel"], rect)
+            pulse = 0.6 + 0.4 * math.sin(t * 5)
+            for grow, shade in ((18, 0.16), (10, 0.32)):     # soft cyan glow around it
+                pygame.draw.rect(scr, _mix(BUTTON_FILL, NEON_CYAN, shade * pulse),
+                                 rect.inflate(grow, grow), 4, border_radius=22)
+        pygame.draw.rect(scr, BUTTON_FILL, rect, border_radius=16)
         if sel:
-            pygame.draw.rect(scr, glow_col, rect, 3, border_radius=16)
-            ax = rect.x - 22 + int(4 * math.sin(t * 6))
+            pygame.draw.rect(scr, NEON_CYAN, rect, 3, border_radius=16)
+            ax = rect.x - 26 + int(4 * math.sin(t * 6))
             pygame.draw.polygon(scr, GOLD, [(ax, y - 11), (ax + 14, y), (ax, y + 11)])
         else:
-            pygame.draw.rect(scr, PANEL_EDGE, rect, 2, border_radius=16)
-        self.text(label, self.font_med, GOLD if sel else (195, 190, 225), (W // 2, y), "center")
+            pygame.draw.rect(scr, BUTTON_EDGE, rect, 2, border_radius=16)
+        self.text(label, self.font_med, WHITE if sel else (175, 170, 210), (W // 2, y), "center")
 
     def draw_falling_pieces(self, t):
         """Tetris menu: dim blocks slowly falling behind everything."""

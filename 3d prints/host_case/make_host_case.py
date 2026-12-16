@@ -39,7 +39,7 @@ FLOOR = 2.0                # bottom
 LID_T = 2.4                # lid plate (greebles come on top of that)
 CORNER_R = 3.0             # rounding of the hull's corners
 GAP_LEFT = 3.0             # room between the board edge and the wall: microSD end ...
-GAP_RIGHT = 3.5            # ... USB / Ethernet end (those stick out the most) ...
+GAP_RIGHT = 4.0            # ... USB / Ethernet end (those stick out the most) ...
 GAP_FRONT = 3.0            # ... USB-C / HDMI / audio edge ...
 GAP_BACK = 1.5             # ... GPIO edge (nothing sticks out there)
 HEADROOM = 19.0            # inside height above the board (the USB stack is 16)
@@ -85,12 +85,12 @@ TOWERS = [(X_OUT0 - 0.5, Y_OUT0 - 0.5), (X_OUT1 + 0.5, Y_OUT0 - 0.5),
 # "sticks out" = how far past the board edge (x 85 / y 0 / x 0) the part reaches.
 PARTS = [
     ("board",          0.0, PI_W, 0.0, PI_D, -PCB_T, 0.0),
-    ("USB 2 stack",    67.5, 87.2, 1.7, 16.3, 0.0, 16.0),     # sticks out ~2.2
-    ("USB 3 stack",    67.5, 87.2, 19.7, 34.3, 0.0, 16.0),
-    ("Ethernet",       64.0, 87.8, 37.75, 53.75, 0.0, 13.6),  # sticks out ~2.8
+    ("USB 2 stack",    67.5, 87.9, 1.7, 16.3, 0.0, 16.0),     # sticks out ~2.9 (drawing)
+    ("USB 3 stack",    67.5, 87.9, 19.7, 34.3, 0.0, 16.0),
+    ("Ethernet",       64.0, 87.9, 37.75, 53.75, 0.0, 13.6),  # sticks out ~2.9 (drawing)
     ("USB-C power",    6.6, 15.8, -1.2, 6.5, 0.0, 3.3),
-    ("micro-HDMI 0",   22.2, 29.8, -1.2, 6.5, 0.0, 3.1),
-    ("micro-HDMI 1",   35.7, 43.3, -1.2, 6.5, 0.0, 3.1),
+    ("micro-HDMI 0",   22.2, 29.8, -1.5, 6.5, 0.0, 3.1),
+    ("micro-HDMI 1",   35.7, 43.3, -1.5, 6.5, 0.0, 3.1),
     ("audio jack",     50.5, 57.5, -2.6, 12.0, 0.0, 6.2),
     ("microSD card",   -2.5, 13.0, 21.0, 35.0, -PCB_T - 1.8, -PCB_T),   # under the board
     ("GPIO header",    7.1, 57.9, 49.5, 55.5, 0.0, 8.6),
@@ -104,7 +104,7 @@ OPENINGS = [
     ("right", "Ethernet", 37.75, 53.75, -0.8, 14.6, 1.5),
     ("front", "USB-C power", 4.5, 17.9, -2.2, 5.5, 1.0),
     ("front", "micro-HDMI bay", 19.9, 45.6, -2.4, 5.5, 1.0),
-    ("left", "status viewport", 41.0, 51.0, -0.3, 2.5, 1.0),
+    ("left", "status-LED viewport", 6.0, 14.0, -0.3, 2.5, 1.0),   # red / green LEDs at y 8 and 11.6
 ]
 AUDIO = (54.0, 3.1, 4.2)          # round opening: x, z from the board top, radius
 SD_SLOT = (19.0, 37.0, 0.8)       # notch for the card: y0, y1, top above the board's underside
@@ -112,12 +112,12 @@ SD_SLOT = (19.0, 37.0, 0.8)       # notch for the card: y0, y1, top above the bo
 # The plugs, for the checks: (name, side, u, z centre from board top, width, height,
 # where the socket face is) - each plug must slide in from outside to its socket.
 PLUGS = [
-    ("USB-A plugs (2 stacked)", "right", 9.0, 8.0, 15.0, 16.0, 87.2),
-    ("USB-A plugs (2 stacked)", "right", 27.0, 8.0, 15.0, 16.0, 87.2),
-    ("RJ45 network plug", "right", 45.75, 6.8, 13.0, 12.0, 87.8),
+    ("USB-A plugs (2 stacked)", "right", 9.0, 8.0, 15.0, 16.0, 87.9),
+    ("USB-A plugs (2 stacked)", "right", 27.0, 8.0, 15.0, 16.0, 87.9),
+    ("RJ45 network plug", "right", 45.75, 6.8, 13.0, 12.0, 87.9),
     ("USB-C cable", "front", 11.2, 1.65, 12.0, 6.5, -1.2),
-    ("micro-HDMI cable 0", "front", 26.0, 1.55, 11.0, 7.0, -1.2),
-    ("micro-HDMI cable 1", "front", 39.5, 1.55, 11.0, 7.0, -1.2),
+    ("micro-HDMI cable 0", "front", 26.0, 1.55, 11.0, 7.0, -1.5),
+    ("micro-HDMI cable 1", "front", 39.5, 1.55, 11.0, 7.0, -1.5),
     ("microSD card", "left", 28.0, -PCB_T - 0.9, 11.0, 1.0, -2.5),
 ]
 AUDIO_PLUG_R, AUDIO_FACE = 3.5, -2.6
@@ -270,9 +270,9 @@ def base():
     for u in range(14, 60, 4):
         cuts.append(wall_cut("back", u - 1.0, u + 1.0, vz0, vz1, 1.0))
     cuts.append(wall_cut("back", 11.5, 60.5, vz0 - 1.5, vz1 + 1.5, 1.5, inset=0.6))
-    for u in (5.0, 9.0, 13.0):
+    for u in (42.0, 46.0, 50.0):
         cuts.append(wall_cut("left", u - 1.0, u + 1.0, vz0, vz1, 1.0))
-    cuts.append(wall_cut("left", 2.5, 15.5, vz0 - 1.5, vz1 + 1.5, 1.5, inset=0.6))
+    cuts.append(wall_cut("left", 39.5, 52.5, vz0 - 1.5, vz1 + 1.5, 1.5, inset=0.6))
     for u in (66.0, 70.0, 74.0, 78.0):
         cuts.append(wall_cut("front", u - 1.0, u + 1.0, Z_PCB + 5.5, H - 6.5, 1.0))
     # floor vents under the processor
@@ -287,7 +287,7 @@ def base():
     ring = hull_outline() - hull_outline(-0.6)
     cuts.append(prism(ring, 4.2, 5.0))
     cuts.append(prism(ring, H - 1.4, H - 0.8))
-    for side, u in (("back", 62.0), ("back", 10.5), ("front", 59.0), ("left", 39.0),
+    for side, u in (("back", 62.0), ("back", 10.5), ("front", 59.0), ("left", 17.0),
                     ("right", 36.5), ("front", 3.0)):
         cuts.append(wall_cut(side, u - 0.4, u + 0.4, 5.6, H - 2.0, 0.1, inset=0.6))
     # grooves round the towers
@@ -345,9 +345,10 @@ def lid():
         for y in (50.5, 54.5):
             raised.append(prism(circle(x, y, 0.8), top - 0.1, top + 1.0))
     # strip of small greebles along the front right
-    for i, (w, h) in enumerate([(4, 0.8), (2, 1.2), (6, 0.6), (3, 1.0), (5, 0.8), (2, 1.4), (4, 0.6)]):
-        x = 52.0 + sum(ww + 1.0 for ww, _ in [(4, 0), (2, 0), (6, 0), (3, 0), (5, 0), (2, 0), (4, 0)][:i])
+    x = 52.0
+    for w, h in ((4, 0.8), (2, 1.2), (6, 0.6), (3, 1.0), (5, 0.8), (2, 1.4), (4, 0.6)):
         raised.append(prism(rrect(x, -2.5, x + w, 2.5, 0.3), top - 0.1, top + h))
+        x += w + 1.0
     m = plate + union(raised)
 
     holes = []
@@ -372,8 +373,8 @@ def lid():
     if GPIO_HATCH:
         holes.append(prism(rrect(6.0, 49.0, 59.0, 55.5, 1.5), -1.0, top + 5.0))
     if RIBBON_SLITS:
-        holes.append(prism(rrect(43.8, 1.0, 46.8, 18.0, 1.0), -1.0, top + 5.0))   # camera (CSI)
-        holes.append(prism(rrect(1.0, 19.0, 4.0, 37.0, 1.0), -1.0, top + 5.0))    # display (DSI)
+        holes.append(prism(rrect(45.0, 1.0, 48.0, 18.0, 1.0), -1.0, top + 5.0))   # camera (CSI)
+        holes.append(prism(rrect(1.6, 18.5, 4.8, 38.0, 1.0), -1.0, top + 5.0))    # display (DSI)
     return m - union(holes)
 
 
