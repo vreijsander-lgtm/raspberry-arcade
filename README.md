@@ -83,6 +83,10 @@ its own top 10. In multiplayer, the host picks the mode in the lobby.
 | | TURBO | Faster and harder: quicker shots, closer together, new enemies sooner | ❌ single player only |
 | | RANDOM | Every enemy can come from the very first shot, in a random order | ❌ single player only |
 
+The menus of the arcade's own games show a darker, blurry picture of the game itself
+behind the buttons (`main/previews/`). When a game changes how it looks, make new
+pictures with `python main/make_previews.py`.
+
 Core Guard is a game from the `more_games/` folder with its own menu: PLAY GAME,
 `MODE < … >` (stick LEFT / RIGHT) and HOW TO PLAY (every enemy and what it does).
 The arcade remembers the mode for PLAY AGAIN.
