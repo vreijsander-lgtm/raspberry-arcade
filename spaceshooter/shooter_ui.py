@@ -13,6 +13,8 @@ import time
 import pygame
 
 import fx as lights
+import sprite_kit as kit
+from sprite_kit import Gradient
 import shooter as sh
 from common import W, H, WHITE, GREY, GOLD, RED, GREEN
 
@@ -529,32 +531,16 @@ class ShooterUI:
 
     def draw_starfighter(self, x, y, span=24, cursed=False, scale=1.0, stripe=None):
         """The player's starfighter (nose up): swept wings with a red stripe and
-        cannons on the tips, a long nose and a blue canopy."""
-        scr = self.screen
+        cannons on the tips, a long nose and a blue canopy. A smooth sprite,
+        painted once per look (see sprite_kit.py)."""
         s = scale
-        metal = (170, 150, 210) if cursed else (205, 210, 222)
-        dark = (95, 100, 118)
         stripe = (200, 60, 210) if cursed else (stripe or (225, 60, 50))
         sp = span * s
-        for side in (-1, 1):
-            wing = [(x + side * 5 * s, y - 2 * s), (x + side * sp, y + 12 * s),
-                    (x + side * sp, y + 21 * s), (x + side * 6 * s, y + 15 * s)]
-            pygame.draw.polygon(scr, metal, wing)
-            pygame.draw.polygon(scr, dark, wing, 1)
-            pygame.draw.line(scr, stripe, (x + side * 9 * s, y + 6 * s),
-                             (x + side * (sp - 3 * s), y + 15 * s), max(1, int(3 * s)))
-            gx = x + side * (sp - 1 * s)                           # wingtip cannon
-            pygame.draw.line(scr, dark, (gx, y + 18 * s), (gx, y - 8 * s), max(1, int(3 * s)))
-            pygame.draw.line(scr, (255, 120, 100), (gx, y - 8 * s), (gx, y - 10 * s), max(1, int(2 * s)))
-        nose = [(x, y - 28 * s), (x - 6 * s, y - 8 * s), (x - 7 * s, y + 18 * s),
-                (x + 7 * s, y + 18 * s), (x + 6 * s, y - 8 * s)]
-        pygame.draw.polygon(scr, metal, nose)
-        pygame.draw.polygon(scr, dark, nose, 1)
-        pygame.draw.line(scr, stripe, (x, y - 26 * s), (x, y - 16 * s), max(1, int(2 * s)))
-        canopy = pygame.Rect(0, 0, max(3, int(8 * s)), max(4, int(13 * s)))
-        canopy.center = (int(x), int(y - 4 * s))
-        pygame.draw.ellipse(scr, (60, 140, 230), canopy)
-        pygame.draw.ellipse(scr, (190, 230, 255), canopy.inflate(-int(4 * s), -int(7 * s)))
+        w, h = int(2 * sp + 6), int(52 * s + 4)
+        key = ("sh_fighter", span, cursed, round(s, 2), stripe)
+        img = kit.sprite(key, w, h, lambda p: paint_starfighter(p, sp, s, cursed, stripe), pad=2)
+        # the sprite's (0, 0) is (x - w/2, y - 30s - 2)
+        self.screen.blit(img, (int(x - w / 2) - 2, int(y - 30 * s - 2) - 2))
 
     def draw_laser_bolt(self, x, y, color, length=16, width=4):
         """A glowing laser bolt (vertical): coloured glow, white-hot core."""
@@ -576,97 +562,57 @@ class ShooterUI:
                             [(x - 3, y + 10), (x + 3, y + 10), (x, y + 16 + flame)])
         self.draw_starfighter(x, y, 15, scale=0.55)
 
+    # ------------------------------------------------------------------
+    # Enemies: smooth shaded sprites (painted once, see sprite_kit.py);
+    # only the glowing bits (engines, eyes) are drawn live.
+    # ------------------------------------------------------------------
+    def enemy_sprite(self, code):
+        w, h = ENEMY_SIZE[code]
+        return kit.sprite(("sh_enemy", code), w, h, ENEMY_PAINT[code], pad=3)
+
     def draw_enemy(self, code, x, y, sent, e=None):
         scr = self.screen
-        color = ENEMY_COLORS[code]
-        if code >= 3:
-            self.draw_special_enemy(code, x, y, sent, e)
-            return
-        x, y = int(x), int(y)
-        hull = (58, 62, 74)
-        edge = (125, 130, 145)
-        glow = int(4 * math.sin(time.monotonic() * 8))
-        if code == 0:                                       # interceptor: arrowhead
-            pts = [(x - 19, y - 17), (x + 19, y - 17), (x, y + 17)]
-        elif code == 1:                                     # fighter: wide wedge
-            pts = [(x, y + 20), (x - 23, y - 6), (x - 14, y - 20),
-                   (x + 14, y - 20), (x + 23, y - 6)]
-        else:                                               # gunship: armoured block
-            pts = [(x - 35, y - 12), (x - 22, y - 28), (x + 22, y - 28),
-                   (x + 35, y - 12), (x + 35, y + 12), (x + 22, y + 28),
-                   (x - 22, y + 28), (x - 35, y + 12)]
-        pygame.draw.polygon(scr, hull, pts)
-        # engines at the back (the top: they fly down at you)
-        for ex in ((x,) if code == 0 else (x - 8, x + 8) if code == 1 else (x - 16, 0, x + 16)):
-            if ex:
-                pygame.draw.circle(scr, (255, 140, 60), (ex, y - 19 if code < 2 else y - 27), 3 + (glow > 0))
-        if code == 2:
-            for k in (-1, 1):                               # panel lines and gun barrels
-                pygame.draw.line(scr, edge, (x - 30, y + k * 8), (x + 30, y + k * 8), 1)
-                pygame.draw.rect(scr, (30, 32, 40), (x + k * 20 - 3, y + 18, 6, 16))
-            pygame.draw.rect(scr, color, (x - 18, y - 4, 36, 8), border_radius=3)
-        else:                                               # a coloured accent stripe
-            pygame.draw.line(scr, color, (x - 10, y - 12), (x + 10, y - 12), 3)
-        pygame.draw.circle(scr, (255, 40, 40), (x, y + (4 if code < 2 else 0)), 5 + (glow > 1))
-        pygame.draw.circle(scr, (255, 200, 190), (x, y + (4 if code < 2 else 0)), 2)
-        pygame.draw.polygon(scr, SENT_COLOR if sent else edge, pts, 4 if sent else 2)
-
-    def draw_special_enemy(self, code, x, y, sent, e):
-        scr = self.screen
-        color = ENEMY_COLORS[code]
         t = time.monotonic()
+        w, h = ENEMY_SIZE[code]
         x, y = int(x), int(y)
-        edge = SENT_COLOR if sent else _light(color)
-        if code == 3:                              # splitter: cracked diamond
-            pts = [(x, y - 21), (x + 23, y), (x, y + 21), (x - 23, y)]
-            pygame.draw.polygon(scr, color, pts)
-            pygame.draw.lines(scr, (30, 80, 40), False,
-                              [(x, y - 21), (x - 4, y - 6), (x + 4, y + 6), (x, y + 21)], 3)
-            pygame.draw.polygon(scr, edge, pts, 4 if sent else 2)
-        elif code == 4:                            # mini
-            pts = [(x - 12, y - 11), (x + 12, y - 11), (x, y + 11)]
-            pygame.draw.polygon(scr, color, pts)
-            pygame.draw.polygon(scr, edge, pts, 2)
-        elif code == 5:                            # diver: arrow, blinks while aiming
-            mode = e.get("mode") if e else "down"
-            c = color
-            if mode == "aim" and int(t * 14) % 2:
-                c = WHITE
-            if mode == "dash" and e:
-                sp = math.hypot(e["vx"], e["vy"]) or 1.0
-                for i in range(1, 4):
-                    pygame.draw.circle(scr, (255, 160, 90),
-                                       (int(x - e["vx"] / sp * 14 * i),
-                                        int(y - e["vy"] / sp * 14 * i)), 6 - i)
-            pts = [(x, y + 23), (x - 20, y - 10), (x - 8, y - 4), (x - 8, y - 23),
-                   (x + 8, y - 23), (x + 8, y - 4), (x + 20, y - 10)]
-            pygame.draw.polygon(scr, c, pts)
-            pygame.draw.polygon(scr, edge, pts, 4 if sent else 2)
-        elif code == 6:                            # rock: lumpy, spinning, unbreakable
+        color = ENEMY_COLORS[code]
+        flick = 0.75 + 0.25 * math.sin(t * 23 + x)
+        # engines glow at the back (the top: they fly down at you)
+        for ex, ey, r in ENEMY_ENGINES.get(code, ()):
+            lights.glow(scr, x + ex, y - h / 2 + ey, r * 2.6, (255, 120, 50), 0.8 * flick)
+        if code == 5 and e and e.get("mode") == "dash":        # diver: a fiery trail
+            sp = math.hypot(e["vx"], e["vy"]) or 1.0
+            for i in range(1, 5):
+                lights.glow(scr, x - e["vx"] / sp * 13 * i, y - e["vy"] / sp * 13 * i,
+                            16 - 2 * i, (255, 130, 60), 0.9 - 0.18 * i)
+        if code == 6:                                          # rock: turns slowly
             ph = e["phase"] if e else 0.0
             spin = (e["t"] if e else 0.0) * 0.8 + ph
-            pts = []
-            for i in range(9):
-                a = spin + i * math.tau / 9
-                r = 27 + 5 * math.sin(i * 2.3 + ph * 3)
-                pts.append((x + math.cos(a) * r, y + math.sin(a) * r))
-            pygame.draw.polygon(scr, color, pts)
-            pygame.draw.polygon(scr, (70, 65, 60), pts, 3)
-            for i, (dx, dy, cr) in enumerate(((-8, -6, 6), (9, 5, 5), (-3, 11, 4))):
-                a = spin
-                cx = x + dx * math.cos(a) - dy * math.sin(a)
-                cy = y + dx * math.sin(a) + dy * math.cos(a)
-                pygame.draw.circle(scr, (95, 90, 85), (int(cx), int(cy)), cr)
-            if sent:
-                pygame.draw.polygon(scr, SENT_COLOR, pts, 2)
-        elif code == 7:                            # curse eye
-            pulse = 2 * math.sin(t * 5)
-            pygame.draw.circle(scr, (60, 20, 90), (x, y), int(26 + pulse))
-            pygame.draw.circle(scr, color, (x, y), 22)
-            pygame.draw.ellipse(scr, (240, 230, 255), (x - 14, y - 8, 28, 16))
-            pygame.draw.circle(scr, (120, 0, 40), (x, y), 6)
-            pygame.draw.circle(scr, (10, 0, 10), (x, y), 3)
-            pygame.draw.circle(scr, edge, (x, y), 22, 4 if sent else 2)
+            step = int(math.degrees(spin) / 10) % 36
+            img = kit.sprite(("sh_rock", int(ph * 3) % 4, step), 64, 60,
+                             lambda p, a=step * 10, v=int(ph * 3) % 4: paint_rock(p, a, v), pad=4)
+        else:
+            img = self.enemy_sprite(code)
+        if code == 5 and e and e.get("mode") == "aim" and int(t * 14) % 2:
+            img = kit.tinted(img, (255, 240, 230), ("sh_enemy_white", code))
+        if sent:
+            key = ("sh_sent", code) + ((step, int(ph * 3) % 4) if code == 6 else ())
+            img = kit.outlined(img, SENT_COLOR, key, 2)
+        kit.blit_center(scr, img, x, y)
+        # the live eye / core
+        pulse = 0.5 + 0.5 * math.sin(t * 7 + y * 0.05)
+        if code in (0, 1, 2, 4):
+            ey = y + {0: 3, 1: 4, 2: 2, 4: 1}[code]
+            lights.glow(scr, x, ey, 10 + 4 * pulse + (6 if code == 2 else 0), (255, 50, 40), 0.9)
+            pygame.draw.circle(scr, (255, 225, 215), (x, ey), 2)
+        elif code == 3:
+            lights.glow(scr, x, y, 18 + 6 * pulse, color, 0.6)
+        elif code == 7:
+            lights.glow(scr, x, y, 34 + 8 * pulse, CURSE_COLOR, 0.7)
+            look = math.sin(t * 1.3) * 5
+            pygame.draw.circle(scr, (140, 0, 50), (int(x + look), y), 7)
+            pygame.draw.circle(scr, (10, 0, 12), (int(x + look), y), 3)
+            pygame.draw.circle(scr, WHITE, (int(x + look) - 2, y - 2), 1)
 
     def draw_player_bullet(self, b):
         w, h = b["w"], b["h"]
@@ -683,27 +629,19 @@ class ShooterUI:
         """Big mothership. Colour changes with every boss; flashes when hit."""
         scr = self.screen
         x, y = int(b["x"]), int(b["y"])
+        accent = BOSS_ACCENTS[(b["n"] - 1) % len(BOSS_ACCENTS)]
         hw, hh = sh.BOSS_W // 2, sh.BOSS_H // 2
-        colors = [(220, 60, 60), (90, 140, 255), (80, 220, 140), (255, 170, 50)]
-        accent = colors[(b["n"] - 1) % len(colors)]
-        color = WHITE if b["flash"] > 0 else (66, 70, 84)
-        hull = [(x - hw, y - 10), (x - hw + 40, y - hh), (x + hw - 40, y - hh),
-                (x + hw, y - 10), (x + hw - 25, y + hh - 20), (x + 30, y + hh),
-                (x - 30, y + hh), (x - hw + 25, y + hh - 20)]
-        pygame.draw.polygon(scr, color, hull)
-        for k in range(-2, 3):                                # armour plating lines
-            pygame.draw.line(scr, (95, 100, 115), (x - hw + 30, y + k * 12), (x + hw - 30, y + k * 12), 1)
-        for k in range(-3, 4):                                # rows of lit windows
-            pygame.draw.rect(scr, accent, (x + k * 22 - 3, y - hh + 12, 6, 3))
-        pygame.draw.polygon(scr, (140, 145, 160), hull, 3)
-        for side in (-1, 1):                     # wings with guns
-            wing = [(x + side * hw, y - 10), (x + side * (hw + 18), y + 20),
-                    (x + side * (hw - 25), y + hh - 20)]
-            pygame.draw.polygon(scr, _light(color, 20), wing)
-            pygame.draw.rect(scr, (40, 42, 52), (x + side * 55 - 6, y + hh - 18, 12, 24))
-        pulse = 4 * math.sin(time.monotonic() * 6)
-        pygame.draw.circle(scr, (20, 20, 28), (x, y), 26)
-        pygame.draw.circle(scr, accent, (x, y), int(16 + pulse))
+        img = kit.sprite(("sh_boss", accent), sh.BOSS_W + 40, sh.BOSS_H + 12,
+                         lambda p: paint_boss(p, accent), pad=4)
+        if b["flash"] > 0:
+            img = kit.tinted(img, WHITE, ("sh_boss_flash", accent))
+        t = time.monotonic()
+        for side in (-1, 1):                                 # engines on top
+            lights.glow(scr, x + side * 40, y - hh, 22 + 4 * math.sin(t * 20 + side), (255, 130, 60), 0.7)
+        scr.blit(img, (x - hw - 20 - 4, y - hh - 4))
+        pulse = 4 * math.sin(t * 6)
+        lights.glow(scr, x, y, 46 + pulse * 2, accent, 0.9)
+        pygame.draw.circle(scr, accent, (x, y), int(15 + pulse))
         pygame.draw.circle(scr, WHITE, (x, y), int(6 + pulse / 2))
 
     def draw_coin(self, x, y, r, spin=None):
@@ -830,3 +768,178 @@ class ShooterUI:
             pass
         finally:
             scr.set_clip(None)
+
+
+# where each enemy's engines are: (x from the middle, y from the top, size)
+ENEMY_ENGINES = {0: ((0, 3, 5),), 1: ((-9, 3, 5), (9, 3, 5)),
+                 2: ((-20, 3, 6), (0, 1, 6), (20, 3, 6)), 4: ((0, 2, 4),),
+                 5: ((-6, 2, 4), (6, 2, 4))}
+
+METAL = (150, 158, 180)
+DARK = (32, 34, 46)
+
+
+def paint_drone(p):                    # 38 x 34: a sharp red dart
+    w, h = 38, 34
+    p.poly(p.shade(METAL, 1.25, 0.45), [(1, 2), (w / 2, 8), (w - 1, 2), (w / 2, h - 1)])
+    p.poly(p.shade((230, 70, 70), 1.2, 0.6), [(7, 5), (w / 2, 11), (w - 7, 5), (w / 2, h - 9)])
+    p.poly(DARK, [(w / 2 - 4, 14), (w / 2 + 4, 14), (w / 2, h - 3)])
+    p.poly((255, 255, 255, 120), [(3, 3), (w / 2, 9), (w / 2 - 2, 12), (6, 5)])
+    p.poly((20, 22, 30), [(1, 2), (w / 2, 8), (w - 1, 2), (w / 2, h - 1)], 1)
+    p.rect(p.shade((90, 94, 110)), (w / 2 - 5, 0, 10, 6), 2)
+
+
+def paint_fighter(p):                  # 46 x 40: wide wings, orange stripes
+    w, h = 46, 40
+    cx = w / 2
+    for s in (-1, 1):
+        p.poly(p.shade(METAL, 1.2, 0.5), [(cx + s * 6, 6), (cx + s * 23, 14), (cx + s * 21, 26),
+                                          (cx + s * 7, 30)])
+        p.line((240, 150, 40), (cx + s * 9, 14), (cx + s * 20, 18), 3)
+        p.rect(DARK, (cx + s * 19 - 2, 20, 4, 14), 1)
+    p.poly(p.shade((120, 126, 145), 1.3, 0.5), [(cx - 8, 0), (cx + 8, 0), (cx + 9, 22),
+                                                (cx, h - 1), (cx - 9, 22)])
+    p.poly(p.shade((240, 150, 40), 1.1, 0.6), [(cx - 5, 4), (cx + 5, 4), (cx + 4, 14), (cx - 4, 14)])
+    p.ellipse(p.shade((40, 30, 30), 1, 1), (cx - 6, 18, 12, 14))
+    p.poly((20, 22, 30), [(cx - 8, 0), (cx + 8, 0), (cx + 9, 22), (cx, h - 1), (cx - 9, 22)], 1)
+
+
+def paint_tank(p):                     # 70 x 56: armoured gunship
+    w, h = 70, 56
+    cx = w / 2
+    hull = [(0, 16), (13, 0), (w - 13, 0), (w, 16), (w, 40), (w - 13, h - 4), (13, h - 4), (0, 40)]
+    for s in (-1, 1):                                  # gun barrels
+        p.rect(p.shade((60, 62, 76), 1.3, 0.6), (cx + s * 20 - 3, 38, 6, 18), 2)
+        p.rect((255, 120, 90), (cx + s * 20 - 2, h - 2, 4, 2), 1)
+    p.poly(p.shade((100, 104, 122), 1.35, 0.45), hull)
+    p.poly(p.shade((160, 80, 210), 1.2, 0.55), [(8, 18), (18, 8), (w - 18, 8), (w - 8, 18),
+                                                (w - 8, 34), (8, 34)])
+    for k in (14, 22, 30):                              # armour plates
+        p.line((70, 40, 100), (10, k), (w - 10, k), 1)
+    p.circle(p.shade((60, 60, 72), 1.3, 0.6), (cx, 28), 11)
+    p.circle((25, 18, 30), (cx, 28), 8)
+    p.poly((255, 255, 255, 70), [(14, 2), (w - 14, 2), (w - 18, 6), (18, 6)])
+    p.poly((18, 18, 26), hull, 1)
+
+
+def paint_splitter(p):                 # 46 x 42: green crystal
+    w, h = 46, 42
+    cx, cy = w / 2, h / 2
+    pts = [(cx, 0), (w, cy), (cx, h), (0, cy)]
+    p.poly(p.shade((80, 200, 110), 1.5, 0.45), pts)
+    p.poly(p.shade((150, 255, 170), 1.2, 0.7), [(cx, 4), (cx + 10, cy), (cx, cy + 6), (cx - 10, cy)])
+    p.poly((255, 255, 255, 90), [(cx, 1), (cx - 18, cy - 2), (cx - 8, cy - 2)])
+    p.lines((20, 70, 35), [(cx, 0), (cx - 4, cy - 6), (cx + 4, cy + 6), (cx, h)], 2)
+    p.poly((30, 90, 45), pts, 1.5)
+
+
+def paint_mini(p):                     # 24 x 22: little green dart
+    w, h = 24, 22
+    p.poly(p.shade((150, 240, 150), 1.3, 0.5), [(0, 1), (w / 2, 6), (w, 1), (w / 2, h)])
+    p.poly(DARK, [(w / 2 - 3, 8), (w / 2 + 3, 8), (w / 2, h - 3)])
+    p.poly((40, 80, 40), [(0, 1), (w / 2, 6), (w, 1), (w / 2, h)], 1)
+
+
+def paint_diver(p):                    # 40 x 46: an orange arrow
+    w, h = 40, 46
+    cx = w / 2
+    pts = [(cx, h), (0, 14), (cx - 8, 19), (cx - 8, 0), (cx + 8, 0), (cx + 8, 19), (w, 14)]
+    p.poly(p.shade((255, 110, 60), 1.3, 0.55), pts)
+    p.poly(p.shade(METAL, 1.2, 0.5), [(cx - 5, 2), (cx + 5, 2), (cx + 5, 22), (cx, 30), (cx - 5, 22)])
+    p.ellipse(p.shade((255, 220, 120), 1.1, 0.5), (cx - 3, 22, 6, 12))
+    p.poly((255, 255, 255, 80), [(2, 15), (cx - 8, 20), (cx - 2, 30)])
+    p.poly((70, 25, 10), pts, 1.2)
+
+
+def paint_rock(p, angle, variant):     # 64 x 60: a lumpy grey rock with craters
+    cx, cy = 32, 30
+    rnd = [1.0, 0.86, 1.05, 0.93, 0.98, 0.84, 1.04, 0.9, 1.0, 0.88, 0.97]
+    pts = []
+    n = len(rnd)
+    for i in range(n):
+        a = math.radians(angle) + i * math.tau / n
+        r = 27 * rnd[(i + variant * 3) % n]
+        pts.append((cx + math.cos(a) * r, cy + math.sin(a) * r))
+    p.poly(Gradient((168, 160, 150), (70, 64, 60)), pts)
+    p.poly((50, 46, 44), pts, 1.5)
+    for dx, dy, cr in ((-8, -6, 6), (9, 5, 5), (-3, 11, 4), (10, -10, 3)):
+        a = math.radians(angle)
+        x = cx + dx * math.cos(a) - dy * math.sin(a)
+        y = cy + dx * math.sin(a) + dy * math.cos(a)
+        p.circle((86, 80, 76), (x, y), cr)
+        p.circle((140, 132, 124), (x - cr * 0.25, y - cr * 0.25), cr * 0.6)
+        p.circle((96, 90, 84), (x + cr * 0.15, y + cr * 0.15), cr * 0.6)
+
+
+def paint_curse(p):                    # 52 x 52: the purple curse eye
+    c = 26
+    p.circle(Gradient((110, 50, 170), (40, 12, 70)), (c, c), 25)
+    for i in range(8):                                 # little spikes
+        a = i * math.tau / 8
+        p.poly((90, 30, 140), [(c + math.cos(a - 0.2) * 22, c + math.sin(a - 0.2) * 22),
+                               (c + math.cos(a) * 26, c + math.sin(a) * 26),
+                               (c + math.cos(a + 0.2) * 22, c + math.sin(a + 0.2) * 22)])
+    p.ellipse(Gradient((255, 250, 255), (200, 180, 230)), (c - 16, c - 9, 32, 18))
+    p.ellipse((70, 20, 110), (c - 16, c - 9, 32, 18), 1.5)
+    p.circle((210, 150, 255), (c, c), 23, 1.5)
+
+
+ENEMY_PAINT = {0: paint_drone, 1: paint_fighter, 2: paint_tank, 3: paint_splitter,
+               4: paint_mini, 5: paint_diver, 7: paint_curse}
+
+
+def paint_starfighter(p, sp, s, cursed, stripe):
+    """The player's ship on a sprite; ox, oy = where the ship's middle is."""
+    ox, oy = sp + 3, 30 * s + 2
+    metal = (170, 150, 210) if cursed else (215, 220, 232)
+    dark = (70, 74, 92)
+
+    for side in (-1, 1):
+        wing = [(ox + side * 5 * s, oy - 2 * s), (ox + side * sp, oy + 12 * s),
+                (ox + side * sp, oy + 21 * s), (ox + side * 6 * s, oy + 15 * s)]
+        p.poly(Gradient(kit.scale(metal, 1.1), kit.scale(metal, 0.55)), wing)
+        p.poly(dark, wing, 0.8 * s)
+        p.line(stripe, (ox + side * 9 * s, oy + 6 * s), (ox + side * (sp - 3 * s), oy + 15 * s), 3 * s)
+        gx = ox + side * (sp - 1 * s)                               # wingtip cannon
+        p.rect(Gradient((120, 124, 140), (50, 52, 64)), (gx - 1.6 * s, oy - 8 * s, 3.2 * s, 27 * s), 1 * s)
+        p.rect((255, 120, 100), (gx - 1.2 * s, oy - 10 * s, 2.4 * s, 3 * s), 1 * s)
+    nose = [(ox, oy - 28 * s), (ox - 6 * s, oy - 8 * s), (ox - 7 * s, oy + 18 * s),
+            (ox + 7 * s, oy + 18 * s), (ox + 6 * s, oy - 8 * s)]
+    p.poly(Gradient(kit.scale(metal, 1.15), kit.scale(metal, 0.6)), nose)
+    p.poly((255, 255, 255, 110), [(ox - 1 * s, oy - 26 * s), (ox - 5 * s, oy - 8 * s),
+                                  (ox - 5.5 * s, oy + 16 * s), (ox - 2.5 * s, oy + 16 * s)])
+    p.poly(dark, nose, 0.8 * s)
+    p.line(stripe, (ox, oy - 26 * s), (ox, oy - 16 * s), 2 * s)
+    p.ellipse(Gradient((150, 210, 255), (30, 80, 170)), (ox - 4 * s, oy - 10.5 * s, 8 * s, 13 * s))
+    p.ellipse((235, 250, 255), (ox - 2.4 * s, oy - 9 * s, 2.6 * s, 5 * s))
+
+
+BOSS_ACCENTS = [(220, 60, 60), (90, 140, 255), (80, 220, 140), (255, 170, 50)]
+
+
+def paint_boss(p, accent):
+    hw, hh = sh.BOSS_W // 2, sh.BOSS_H // 2
+    ox, oy = hw + 20, hh
+    hull = [(ox - hw, oy - 10), (ox - hw + 40, oy - hh), (ox + hw - 40, oy - hh),
+            (ox + hw, oy - 10), (ox + hw - 25, oy + hh - 20), (ox + 30, oy + hh),
+            (ox - 30, oy + hh), (ox - hw + 25, oy + hh - 20)]
+    for side in (-1, 1):                     # wings with guns
+        wing = [(ox + side * hw, oy - 10), (ox + side * (hw + 18), oy + 20),
+                (ox + side * (hw - 25), oy + hh - 20)]
+        p.poly(Gradient((120, 126, 146), (44, 46, 58)), wing)
+        p.poly((30, 32, 42), wing, 1)
+        p.rect(Gradient((80, 82, 98), (26, 26, 34)), (ox + side * 55 - 6, oy + hh - 18, 12, 26), 3)
+        p.rect(accent, (ox + side * 55 - 4, oy + hh + 5, 8, 3), 1)
+    p.poly(Gradient((132, 138, 160), (40, 42, 54), (84, 88, 106)), hull)
+    inner = [(ox - hw + 22, oy - 6), (ox - hw + 50, oy - hh + 12), (ox + hw - 50, oy - hh + 12),
+             (ox + hw - 22, oy - 6), (ox + hw - 40, oy + hh - 26), (ox - hw + 40, oy + hh - 26)]
+    p.poly(Gradient(kit.scale(accent, 0.55), kit.scale(accent, 0.2)), inner)
+    for k in range(-2, 3):                   # armour plating lines
+        p.line((70, 74, 90), (ox - hw + 34, oy + k * 12), (ox + hw - 34, oy + k * 12), 1)
+    for k in range(-3, 4):                   # rows of lit windows
+        p.rect(kit.scale(accent, 1.3), (ox + k * 22 - 3, oy - hh + 6, 6, 3), 1)
+    p.poly((255, 255, 255, 60), [(ox - hw + 42, oy - hh + 1), (ox + hw - 42, oy - hh + 1),
+                                 (ox + hw - 36, oy - hh + 5), (ox - hw + 36, oy - hh + 5)])
+    p.poly((24, 26, 34), hull, 1.5)
+    p.circle(Gradient((70, 72, 86), (16, 16, 22)), (ox, oy), 27)
+    p.circle((14, 14, 20), (ox, oy), 21)

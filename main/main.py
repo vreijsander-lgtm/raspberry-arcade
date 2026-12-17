@@ -35,6 +35,8 @@ import pygame
 # (arcade_core comes first: it puts the game folders on the import path)
 from arcade_core import BASE_DIR, Input, Menu, Scores, load_config
 import fx as lights
+import sprite_kit as kit
+from sprite_kit import Gradient
 import multiplayer as mp
 from arcade_games import (FOLDER, GAME_MODES, GAME_STARTS, GAME_TITLES, GAME_VIEWS, GAMES,
                           HOST_GAMES, HOST_MODE, MENU_GAME, OWN_AUTHORS, OWN_BACKGROUND,
@@ -62,6 +64,28 @@ KEY_SHIFT = (0.0, 0.0, 0.5, 1.5)  # how many keys each row starts to the right
 KEY_ACTIONS = ("SPACE", "DEL", "OK")
 GUARDED_STATES = ("entry", "gameover", "sh_over", "pu_over", "st_over", "sg_over", "mp_results",
                   "host_results")
+
+
+def paint_block(p, color, size):
+    """A Tetris block on a sprite_kit Pen: rounded, lit from the top, with a light strip."""
+    def mix(a, b, f):
+        return tuple(int(a[i] + (b[i] - a[i]) * f) for i in range(3))
+    r = max(1.5, size / 7)
+    edge = max(1.0, size / 16)
+    p.rect(mix(color, (0, 0, 0), 0.6), (0.5, 0.5, size - 1, size - 1), r)
+    p.rect(Gradient(mix(color, (255, 255, 255), 0.45), mix(color, (0, 0, 0), 0.35), color),
+           (edge, edge, size - 2 * edge, size - 2 * edge), r - edge / 2)
+    if size >= 10:
+        p.rect((255, 255, 255, 70), (edge + 2, edge + 1, size - 2 * edge - 4, size * 0.28), r / 2)
+        sw = max(2.0, size / 6)
+        strip = (size * 0.22, size / 2 - sw / 2 + size * 0.06, size * 0.56, sw)
+        p.rect(mix(color, (0, 0, 0), 0.45), (strip[0] - 1, strip[1] - 1, strip[2] + 2, strip[3] + 2), sw / 2)
+        p.rect(mix(color, (255, 255, 255), 0.7), strip, sw / 2)
+    if size >= 18:
+        for rx in (edge + 3.5, size - edge - 3.5):
+            for ry in (edge + 3.5, size - edge - 3.5):
+                p.circle(mix(color, (0, 0, 0), 0.5), (rx, ry), 1.6)
+                p.circle(mix(color, (255, 255, 255), 0.6), (rx - 0.4, ry - 0.4), 0.9)
 
 
 class App(MultiplayerUI, ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
@@ -637,39 +661,26 @@ class App(MultiplayerUI, ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
         self.screen.blit(img, img.get_rect(**{anchor: pos}))
 
     def sprite(self, color, size):
+        """One Tetris block: a glossy rounded tile in the piece colour with a
+        glowing light strip (smooth: painted big by sprite_kit, then cached)."""
         key = (color, size)
         spr = self.sprites.get(key)
         if spr is None:
-            # a starship hull panel: metal plate tinted with the piece colour,
-            # a glowing light strip in that colour, rivets in the corners
-            def mix(a, b, f):
-                return tuple(int(a[i] + (b[i] - a[i]) * f) for i in range(3))
-            spr = pygame.Surface((size, size)).convert()
-            edge = max(1, size // 12)
-            plate = mix((84, 90, 104), color, 0.55)
-            spr.fill(mix((22, 25, 32), color, 0.15))
-            pygame.draw.rect(spr, plate, (edge, edge, size - 2 * edge, size - 2 * edge))
-            light = mix(plate, (255, 255, 255), 0.35)
-            shade = mix(plate, (0, 0, 0), 0.35)
-            pygame.draw.line(spr, light, (edge, edge), (size - edge - 1, edge))
-            pygame.draw.line(spr, light, (edge, edge), (edge, size - edge - 1))
-            pygame.draw.line(spr, shade, (edge, size - edge - 1), (size - edge - 1, size - edge - 1))
-            pygame.draw.line(spr, shade, (size - edge - 1, edge), (size - edge - 1, size - edge - 1))
-            if size >= 10:
-                sw = max(2, size // 5)
-                strip = pygame.Rect(size // 5, size // 2 - sw // 2, size - 2 * (size // 5), sw)
-                pygame.draw.rect(spr, mix(plate, color, 0.55), strip.inflate(4, 4), border_radius=2)
-                pygame.draw.rect(spr, mix(color, (255, 255, 255), 0.35), strip, border_radius=1)
-                if sw >= 4:
-                    pygame.draw.line(spr, mix(color, (255, 255, 255), 0.6),
-                                     (strip.x + 1, strip.centery), (strip.right - 2, strip.centery))
-            if size >= 18:
-                r = max(1, size // 18)
-                for rx in (edge + 3, size - edge - 4):
-                    for ry in (edge + 3, size - edge - 4):
-                        pygame.draw.circle(spr, shade, (rx, ry), r + 1)
-                        pygame.draw.circle(spr, light, (rx, ry), r)
-            self.sprites[key] = spr
+            spr = pygame.Surface((size, size), pygame.SRCALPHA)
+            spr.blit(kit.sprite(("tetris_block", color, size), size, size,
+                                lambda p: paint_block(p, color, size), pad=0), (0, 0))
+            self.sprites[key] = spr.convert_alpha()
+        return self.sprites[key]
+
+    def ghost_cell(self, color):
+        """Where the piece will land: a see-through tile with a bright edge."""
+        key = ("ghost", color)
+        spr = self.sprites.get(key)
+        if spr is None:
+            spr = pygame.Surface((CELL, CELL), pygame.SRCALPHA)
+            pygame.draw.rect(spr, color + (45,), (2, 2, CELL - 4, CELL - 4), border_radius=5)
+            pygame.draw.rect(spr, color + (200,), (2, 2, CELL - 4, CELL - 4), 2, border_radius=5)
+            spr = self.sprites[key] = spr.convert_alpha()
         return spr
 
     def dim(self, w, h, x, y):
@@ -684,11 +695,17 @@ class App(MultiplayerUI, ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
     def get_board_bg(self):
         if self.board_bg is None:
             bg = pygame.Surface((COLS * CELL, ROWS * CELL)).convert()
-            bg.fill((8, 8, 14))
+            h = ROWS * CELL
+            for y in range(h):                       # deep blue glass, a bit lighter low down
+                f = y / h
+                bg.fill((int(7 + 7 * f), int(8 + 8 * f), int(16 + 18 * f)), (0, y, COLS * CELL, 1))
             for c in range(1, COLS):
-                pygame.draw.line(bg, (26, 26, 40), (c * CELL, 0), (c * CELL, ROWS * CELL))
+                pygame.draw.line(bg, (24, 28, 48), (c * CELL, 0), (c * CELL, h))
             for r in range(1, ROWS):
-                pygame.draw.line(bg, (26, 26, 40), (0, r * CELL), (COLS * CELL, r * CELL))
+                pygame.draw.line(bg, (24, 28, 48), (0, r * CELL), (COLS * CELL, r * CELL))
+            for c in range(1, COLS):                 # small bright dots where lines cross
+                for r in range(1, ROWS):
+                    bg.set_at((c * CELL, r * CELL), (60, 70, 110))
             self.board_bg = bg
         return self.board_bg
 
@@ -704,11 +721,10 @@ class App(MultiplayerUI, ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
         if not g.game_over:
             gy = g.ghost_y()
             col = COLORS[g.kind]
+            ghost = self.ghost_cell(col)
             for gx, cy in g.cells(y=gy):
                 if cy >= 0:
-                    pygame.draw.rect(self.screen, col,
-                                     (BOARD_X + gx * CELL + 3, BOARD_Y + cy * CELL + 3,
-                                      CELL - 6, CELL - 6), 2)
+                    self.screen.blit(ghost, (BOARD_X + gx * CELL, BOARD_Y + cy * CELL))
             spr = self.sprite(col, CELL)
             for gx, cy in g.cells():
                 if cy >= 0:

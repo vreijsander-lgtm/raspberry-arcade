@@ -46,6 +46,7 @@ import math
 import random
 
 import pygame
+import pygame.gfxdraw
 
 
 # ======================================================================
@@ -704,12 +705,12 @@ class Game:
                     (cx - ix * 4 - px * 9, cy - iy * 4 - py * 9)], 3)
             pulse = abs(math.sin(self.time * 12))
             glow(screen, dim(colour, 0.75), (gx, gy), 60)
-            pygame.draw.circle(screen, dim(colour, 0.3), (int(gx), int(gy)), 19)
-            pygame.draw.circle(screen, colour, (int(gx), int(gy)), 19, 3)
-            pygame.draw.circle(screen, WHITE, (int(gx), int(gy)), int(4 + pulse * 6))
+            smooth_circle(screen, dim(colour, 0.3), (gx, gy), 19)
+            smooth_circle(screen, colour, (gx, gy), 19, 3)
+            smooth_circle(screen, WHITE, (gx, gy), 4 + pulse * 6)
         else:
-            pygame.draw.circle(screen, (12, 7, 30), (int(gx), int(gy)), 19)
-            pygame.draw.circle(screen, (70, 40, 130), (int(gx), int(gy)), 19, 2)
+            smooth_circle(screen, (12, 7, 30), (gx, gy), 19)
+            smooth_circle(screen, (70, 40, 130), (gx, gy), 19, 2)
         spin = self.time * (4 if colour else 0.8)
         for i in range(3):
             a = spin + i * math.tau / 3
@@ -720,12 +721,15 @@ class Game:
         colour = RED if self.flash > 0 else CYAN
         pulse = math.sin(self.time * 4)
         glow(screen, dim(colour, 0.5), (CX, CY), 84 + pulse * 6)
-        pygame.draw.circle(screen, (8, 22, 42), (CX, CY), CORE_R)
+        ball = shiny_ball(CORE_R, colour)
+        screen.blit(ball, ball.get_rect(center=(CX, CY)))
         for i in range(3):
             a = -self.time * 2.2 + i * math.tau / 3
-            pygame.draw.lines(screen, colour, False, arc_points(a, a + 1.4, CORE_R - 3, 8), 3)
+            points = arc_points(a, a + 1.4, CORE_R - 3, 8)
+            pygame.draw.lines(screen, colour, False, points, 3)
+            pygame.draw.aalines(screen, colour, False, points)
         glow(screen, (160, 200, 230), (CX, CY), 24)
-        pygame.draw.circle(screen, WHITE, (CX, CY), int(7 + pulse * 1.5))
+        smooth_circle(screen, WHITE, (CX, CY), 7 + pulse * 1.5)
 
     def draw_shield(self, screen):
         angle = self.shield_look
@@ -735,11 +739,16 @@ class Game:
             glow(screen, (8, 52, 66), spot(angle - reach + 2 * reach * i / steps, SHIELD_R), 30)
         outer = arc_points(angle - reach, angle + reach, SHIELD_R + 5, steps * 2)
         inner = arc_points(angle + reach, angle - reach, SHIELD_R - 5, steps * 2)
-        pygame.draw.polygon(screen, CYAN, outer + inner)
-        pygame.draw.lines(screen, WHITE, False, arc_points(angle - reach, angle + reach, SHIELD_R, steps * 2), 3)
+        smooth_polygon(screen, dim(CYAN, 0.75), outer + inner)
+        inner_band = (arc_points(angle - reach, angle + reach, SHIELD_R + 3, steps * 2)
+                      + arc_points(angle + reach, angle - reach, SHIELD_R - 3, steps * 2))
+        smooth_polygon(screen, CYAN, inner_band)
+        middle = arc_points(angle - reach, angle + reach, SHIELD_R, steps * 2)
+        pygame.draw.lines(screen, WHITE, False, middle, 2)
+        pygame.draw.aalines(screen, WHITE, False, middle)
         for end in (angle - reach, angle + reach):
-            x, y = spot(end, SHIELD_R)
-            pygame.draw.circle(screen, WHITE, (int(x), int(y)), 6)
+            glow(screen, dim(CYAN, 0.8), spot(end, SHIELD_R), 20)
+            smooth_circle(screen, WHITE, spot(end, SHIELD_R), 6)
 
     def draw_shot(self, screen, shot):
         angle, dist = shot.where(self.now)
@@ -871,20 +880,20 @@ def draw_shape(screen, kind, x, y, angle, size, hits, arrow, time, power=1):
 
     if kind == "dart":
         points = [at(size * 1.6, 0), at(-size, size), at(-size * 0.3, 0), at(-size, -size)]
-        pygame.draw.polygon(screen, colour, points)
+        smooth_polygon(screen, colour, points)
         pygame.draw.polygon(screen, WHITE, [at(size * 1.1, 0), at(-size * 0.2, size * 0.4),
                                             at(-size * 0.2, -size * 0.4)])
     elif kind == "heavy":
-        pygame.draw.circle(screen, (44, 16, 80), (int(x), int(y)), size)
-        pygame.draw.circle(screen, colour, (int(x), int(y)), size, 4)
+        smooth_circle(screen, (44, 16, 80), (x, y), size)
+        smooth_circle(screen, colour, (x, y), size, 4)
         for i in range(4):                       # turning spikes
             a = time * 2 + i * math.pi / 2
             tip = (x + math.cos(a) * (size + 6), y + math.sin(a) * (size + 6))
             pygame.draw.line(screen, colour, (x + math.cos(a) * size, y + math.sin(a) * size), tip, 3)
-        pygame.draw.circle(screen, WHITE, (int(x), int(y)), size // 3)
+        smooth_circle(screen, WHITE, (x, y), size // 3)
     elif kind == "bouncer":
-        pygame.draw.circle(screen, (10, 54, 32), (int(x), int(y)), size)
-        pygame.draw.circle(screen, colour, (int(x), int(y)), size, 3)
+        smooth_circle(screen, (10, 54, 32), (x, y), size)
+        smooth_circle(screen, colour, (x, y), size, 3)
         pygame.draw.lines(screen, colour, False, [
             (x + math.cos(time * 5 + j * 0.25) * (size + 5), y + math.sin(time * 5 + j * 0.25) * (size + 5))
             for j in range(7)], 2)
@@ -893,22 +902,22 @@ def draw_shape(screen, kind, x, y, angle, size, hits, arrow, time, power=1):
     elif kind == "streak":
         pygame.draw.line(screen, dim(colour, 0.7), at(0, 0), at(-size * 4, 0), 5)
         points = [at(size * 2.2, 0), at(0, size * 0.8), at(-size * 1.6, 0), at(0, -size * 0.8)]
-        pygame.draw.polygon(screen, colour, points)
+        smooth_polygon(screen, colour, points)
         pygame.draw.polygon(screen, WHITE, [at(size * 1.4, 0), at(0, size * 0.35), at(-size * 0.6, 0),
                                             at(0, -size * 0.35)])
     elif kind == "charger":
         points = [at(size * 1.5, 0), at(-size * 0.2, size * 1.2), at(-size, size * 0.5),
                   at(-size, -size * 0.5), at(-size * 0.2, -size * 1.2)]
-        pygame.draw.polygon(screen, (80, 10, 20), points)
-        pygame.draw.polygon(screen, colour, points, 3)
+        smooth_polygon(screen, (80, 10, 20), points)
+        smooth_polygon(screen, colour, points, 3)
         pygame.draw.circle(screen, WHITE, [int(v) for v in at(size * 0.2, 0)], 3 + int(power * 2))
         if power < 1:
             # the charge ring closes in; when it touches the shot, it dashes
-            pygame.draw.circle(screen, colour, (int(x), int(y)), int(size + 4 + 16 * (1 - power)), 2)
+            smooth_circle(screen, colour, (x, y), int(size + 4 + 16 * (1 - power)), 2)
     elif kind == "phantom":
         body = dim(colour, power)
-        pygame.draw.circle(screen, dim(colour, 0.25 * power), (int(x), int(y)), size)
-        pygame.draw.circle(screen, body, (int(x), int(y)), size, 2)
+        smooth_circle(screen, dim(colour, 0.25 * power), (x, y), size)
+        smooth_circle(screen, body, (x, y), size, 2)
         for side in (-1, 1):                     # little tails behind it, and two eyes
             pygame.draw.line(screen, body, at(-size * 0.6, side * size * 0.6),
                              at(-size * 1.8, side * size * (0.6 + 0.3 * math.sin(time * 12))), 2)
@@ -916,21 +925,54 @@ def draw_shape(screen, kind, x, y, angle, size, hits, arrow, time, power=1):
     elif kind == "splitter":
         for side in (-1, 1):                     # two halves with a crack between them
             half = [at(size, side * 2), at(0, side * (size + 2)), at(-size, side * 2)]
-            pygame.draw.polygon(screen, (60, 60, 80), half)
-            pygame.draw.polygon(screen, colour, half, 2)
+            smooth_polygon(screen, (60, 60, 80), half)
+            smooth_polygon(screen, colour, half, 2)
         pygame.draw.line(screen, RED, at(size * 0.8, 0), at(-size * 0.8, 0), 2)
     elif kind == "shard":
         points = [at(size * 1.6, 0), at(-size, size), at(-size, -size)]
-        pygame.draw.polygon(screen, colour, points)
-        pygame.draw.polygon(screen, CYAN, points, 1)
+        smooth_polygon(screen, colour, points)
+        smooth_polygon(screen, CYAN, points, 1)
     elif kind == "swapper":
         points = [at(size, 0), at(0, size), at(-size, 0), at(0, -size)]
-        pygame.draw.polygon(screen, (70, 34, 6), points)
-        pygame.draw.polygon(screen, colour, points, 3)
-        pygame.draw.circle(screen, WHITE, (int(x), int(y)), 3)
+        smooth_polygon(screen, (70, 34, 6), points)
+        smooth_polygon(screen, colour, points, 3)
+        smooth_circle(screen, WHITE, (x, y), 3)
         if arrow:
             # an arrow on the side it will turn to
             bob = 5 + abs(math.sin(time * 10)) * 5
             base = -arrow * (size + bob)
             tip = at(0, base - arrow * 12)
-            pygame.draw.polygon(screen, WHITE, [tip, at(8, base), at(-8, base)])
+            smooth_polygon(screen, WHITE, [tip, at(8, base), at(-8, base)])
+
+
+# ======================================================================
+# 6. SMOOTH SHAPES
+# pygame.draw makes stair-step edges; gfxdraw can draw a soft (anti-aliased)
+# edge around them, so shapes look smooth.
+# ======================================================================
+def smooth_polygon(screen, colour, points, width=0):
+    pygame.draw.polygon(screen, colour, points, width)
+    pygame.gfxdraw.aapolygon(screen, [(int(round(x)), int(round(y))) for x, y in points], colour)
+
+
+def smooth_circle(screen, colour, pos, radius, width=0):
+    x, y, r = int(round(pos[0])), int(round(pos[1])), max(1, int(round(radius)))
+    pygame.draw.circle(screen, colour, (x, y), r, width)
+    pygame.gfxdraw.aacircle(screen, x, y, r, colour)
+    if width > 1:
+        pygame.gfxdraw.aacircle(screen, x, y, r - width + 1, colour)
+
+
+def shiny_ball(radius, colour):
+    """A ball lit from the top left (painted 3 times bigger, then shrunk = smooth)."""
+    key = ("ball", radius, colour)
+    if key not in CACHE:
+        big = pygame.Surface((radius * 6, radius * 6), pygame.SRCALPHA)
+        c = radius * 3
+        for r in range(radius * 3, 0, -1):
+            f = r / (radius * 3)
+            shade = tuple(int(8 + v * 0.35 * (1 - f) ** 1.5) for v in colour)
+            pygame.draw.circle(big, shade, (c - int((1 - f) * radius), c - int((1 - f) * radius)), r)
+        pygame.draw.circle(big, dim(colour, 0.8), (c, c), radius * 3, 4)
+        CACHE[key] = pygame.transform.smoothscale(big, (radius * 2, radius * 2))
+    return CACHE[key]

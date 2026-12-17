@@ -10,6 +10,8 @@ import time
 import pygame
 
 import fx as lights
+import sprite_kit as kit
+from sprite_kit import Gradient
 import toss as ts
 from common import W, H, WHITE, GOLD
 
@@ -312,20 +314,13 @@ class TossUI:
             ex, ey = x + math.cos(a) * r * 1.05, y + math.sin(a) * r * 1.05
             pygame.draw.line(scr, (215, 220, 235), (x, y), (ex, ey), max(2, int(6 * s)))
             pygame.draw.circle(scr, suit, (int(ex), int(ey)), max(2, int(4 * s)))
-        pygame.draw.circle(scr, (40, 44, 60), (int(x), int(y)), int(r) + 2)
-        pygame.draw.circle(scr, (235, 238, 248), (int(x), int(y)), int(r))
-        pygame.draw.circle(scr, suit, (int(x), int(y)), int(r), max(2, int(4 * s)))
-        # helmet glass with a face (eyes look where it is going)
-        hx, hy = int(x), int(y - r * 0.15)
-        hr = int(r * 0.62)
-        pygame.draw.circle(scr, (30, 60, 110), (hx, hy), hr)
-        pygame.draw.circle(scr, (120, 190, 255), (hx, hy), hr, 2)
-        look_y = -2 if vy < 0 else 2
-        for side in (-1, 1):
-            pygame.draw.circle(scr, (255, 255, 255), (hx + side * int(hr * 0.4), hy + look_y), max(1, int(3 * s)))
-        pygame.draw.arc(scr, (255, 255, 255), (hx - hr // 3, hy + 1, hr * 2 // 3, hr // 2),
-                        math.pi * 1.1 if vy < 0 else 0.2, math.pi * 1.9 if vy < 0 else math.pi - 0.2, 1)
-        pygame.draw.circle(scr, (255, 255, 255), (hx - hr // 2, hy - hr // 2), max(1, int(2 * s)))
+        # the body and helmet: a smooth shaded sprite (made once per look)
+        up = vy < 0
+        size = int(r * 2) + 4
+        body = kit.sprite(("st_pup", suit, size, up), size, size,
+                          lambda p: paint_pup(p, size, suit, up))
+        lights.glow(scr, x, y, r * 2.4, (120, 160, 255), 0.45)
+        kit.blit_center(scr, body, x, y)
 
     def draw_helper(self, g, hp, sy, t):
         """A droid in the wall: it reaches out with its arms (what you bounce off)."""
@@ -455,3 +450,24 @@ class TossUI:
             hx = cx + side * 190
             pygame.draw.rect(self.screen, col, (hx - 15, 640, 30, 30), border_radius=8)
             pygame.draw.rect(self.screen, (20, 26, 40), (hx - 10, 647, 20, 9), border_radius=4)
+
+
+def paint_pup(p, size, suit, up):
+    """The astronaut's round suit and glass helmet (for sprite_kit)."""
+    c = size / 2
+    r = c - 2
+    p.circle((40, 44, 60), (c, c), r + 1.5)
+    p.circle(Gradient((255, 255, 255), (170, 176, 200)), (c, c), r)
+    p.circle(suit, (c, c), r, max(2, r * 0.22))
+    hx, hy, hr = c, c - r * 0.15, r * 0.62
+    p.circle(Gradient((70, 120, 200), (16, 30, 70)), (hx, hy), hr)
+    p.circle((140, 205, 255), (hx, hy), hr, max(1.0, r / 9))
+    look_y = -r * 0.1 if up else r * 0.1
+    for side in (-1, 1):
+        p.circle((255, 255, 255), (hx + side * hr * 0.4, hy + look_y), max(1.0, r * 0.17))
+    pts = []
+    for i in range(7):                       # the mouth: a smile going up, worried falling
+        a = (math.pi * 0.15 + math.pi * 0.7 * i / 6) if up else (math.pi * 1.15 + math.pi * 0.7 * i / 6)
+        pts.append((hx + math.cos(a) * hr * 0.33, hy + hr * (0.3 if up else 0.65) + math.sin(a) * hr * 0.25))
+    p.lines((255, 255, 255), pts, max(0.8, r / 16))
+    p.ellipse((255, 255, 255, 170), (hx - hr * 0.7, hy - hr * 0.75, hr * 0.55, hr * 0.35))

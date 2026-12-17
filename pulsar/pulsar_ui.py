@@ -12,6 +12,8 @@ import time
 import pygame
 
 import fx as lights
+import sprite_kit as kit
+from sprite_kit import Gradient
 import pulsar as pu
 from common import W, WHITE, GOLD
 
@@ -173,11 +175,9 @@ class PulsarUI:
         sp = g.speed_frac()
         edge = _mix((60, 110, 200), (255, 120, 60), sp)       # walls warm up with speed
         arena = pygame.Rect(pu.LEFT - 4, pu.TOP, pu.RIGHT - pu.LEFT + 8, pu.BOTTOM - pu.TOP)
-        dark = self.__dict__.get("_pu_dark")
-        if dark is None:
-            dark = self.__dict__["_pu_dark"] = pygame.Surface(arena.size, pygame.SRCALPHA)
-            dark.fill((2, 6, 18, 150))
-        scr.blit(dark, arena)
+        bricks = g.mode == "BRICKS"
+        bottom_col, top_col = (OTHER_COL, MINE_COL) if flip else (MINE_COL, OTHER_COL)
+        scr.blit(self.pulsar_floor(arena.size, None if bricks else top_col, bottom_col), arena)
         # neon side walls: they glow brighter (and warmer) the faster the ball goes
         wall_k = 0.35 + 0.45 * sp + 0.1 * math.sin(t * 3)
         for wx in (pu.LEFT - 3, pu.RIGHT + 1):
@@ -185,7 +185,6 @@ class PulsarUI:
         pygame.draw.line(scr, edge, (pu.LEFT - 2, pu.TOP), (pu.LEFT - 2, pu.BOTTOM), 3)
         pygame.draw.line(scr, edge, (pu.RIGHT + 2, pu.TOP), (pu.RIGHT + 2, pu.BOTTOM), 3)
         mid = (pu.TOP + pu.BOTTOM) // 2
-        bricks = g.mode == "BRICKS"
         if bricks:
             pygame.draw.line(scr, edge, (pu.LEFT - 2, pu.TOP), (pu.RIGHT + 2, pu.TOP), 3)
             for br in g.bricks:
@@ -212,7 +211,6 @@ class PulsarUI:
             scr.blit(glow, (arena.x, min(fy(wy), fy(wy) - 6 if flip else fy(wy))))
         # paddles: yours is blue (and at the bottom), the other one red;
         # icy while frozen, white while a smash is ready
-        bottom_col, top_col = (OTHER_COL, MINE_COL) if flip else (MINE_COL, OTHER_COL)
         icy = POWER_COLS["freeze"]
         if not bricks:
             self.draw_energy_paddle(fx(g.cx), fy(pu.CPU_Y), g.top_w(),
@@ -302,16 +300,43 @@ class PulsarUI:
             self.text(text, self.font_med, GOLD, (int(fx(x)), int(fy(y) - age * 40)), "center")
         self.draw_pulsar_hud(g, t)
 
+    def pulsar_floor(self, size, top_col, bottom_col):
+        """The arena floor (made once): dark glass with a faint grid, and the
+        goals glowing in the colour of the paddle that guards them."""
+        key = ("_pu_floor", size, top_col, bottom_col)
+        cache = self.__dict__.setdefault("_pu_floors", {})
+        surf = cache.get(key)
+        if surf is None:
+            w, h = size
+            surf = pygame.Surface(size, pygame.SRCALPHA)
+            for y in range(h):                       # darker in the middle
+                f = abs(y - h / 2) / (h / 2)
+                surf.fill((2, 6, 18, int(175 - 50 * f)), (0, y, w, 1))
+            for x in range(10, w, 38):
+                pygame.draw.line(surf, (40, 70, 140, 40), (x, 0), (x, h))
+            for y in range(19, h, 38):
+                pygame.draw.line(surf, (40, 70, 140, 40), (0, y), (w, y))
+            band = pygame.Surface((w, 120), pygame.SRCALPHA)
+            for col, top in ((top_col, True), (bottom_col, False)):
+                if col is None:
+                    continue
+                band.fill((0, 0, 0, 0))
+                for i in range(120):                 # goal glow fading into the field
+                    band.fill(col + (int(70 * (1 - i / 120.0) ** 2.2),),
+                              (0, i if top else 119 - i, w, 1))
+                surf.blit(band, (0, 0 if top else h - 120))
+            cache[key] = surf
+        return surf
+
     def draw_orb(self, x, y, kind, t, age=0.0):
         """POWER: a floating orb with its power written on it (blinks before it goes)."""
         if age > pu.ORB_LIFE - 2.0 and int(t * 10) % 2:
             return
         col = POWER_COLS[kind]
         r = pu.ORB_R + int(2 * math.sin(t * 5 + x))
-        self.draw_aura(x, y, r + 12, col, 55)
-        pygame.draw.circle(self.screen, _mix(col, (0, 0, 0), 0.5), (int(x), int(y)), r)
-        pygame.draw.circle(self.screen, col, (int(x), int(y)), r - 3)
-        pygame.draw.circle(self.screen, (255, 255, 255), (int(x - r * 0.35), int(y - r * 0.35)), 3)
+        lights.glow(self.screen, x, y, r * 2.2, col, 0.55)
+        kit.blit_center(self.screen, kit.sprite(("pu_orb", kind, r), 2 * r, 2 * r,
+                                                lambda p: paint_sphere(p, r, col)), x, y)
         label = pu.ORBS[kind][0]
         self.text(label, self.font_tiny if len(label) > 3 else self.font_small, (25, 20, 35),
                   (int(x), int(y)), "center")
@@ -321,9 +346,9 @@ class PulsarUI:
         col = POWER_COLS[kind]
         r = pygame.Rect(0, 0, pu.DROP_W, pu.DROP_H)
         r.center = (int(x), int(y))
-        self.draw_aura(x, y, 24, col, 50 if kind != "mini" else 70)
-        pygame.draw.rect(self.screen, _mix(col, (0, 0, 0), 0.45), r, border_radius=10)
-        pygame.draw.rect(self.screen, col, r.inflate(-4, -4), border_radius=8)
+        lights.glow(self.screen, x, y, 34, col, 0.5 if kind != "mini" else 0.7)
+        self.screen.blit(kit.sprite(("pu_pill", kind), r.w, r.h,
+                                    lambda p: paint_pill(p, r.w, r.h, col)), (r.x - 2, r.y - 2))
         shine = int((t * 60) % (r.w + 20)) - 10                 # a glint running along it
         if 0 < shine < r.w - 6:
             pygame.draw.line(self.screen, (255, 255, 255), (r.x + shine, r.y + 4),
@@ -333,30 +358,22 @@ class PulsarUI:
     def draw_brick(self, br):
         r = pygame.Rect(int(br["x"]), int(br["y"]), int(br["w"]), int(br["h"]))
         col = BRICK_COLS[br["row"] % len(BRICK_COLS)]
-        if br["max"] > 1:                               # armoured: metal with a coloured core
-            pygame.draw.rect(self.screen, (120, 125, 140), r, border_radius=4)
-            pygame.draw.rect(self.screen, col, r.inflate(-12, -10), border_radius=3)
-            if br["hp"] < br["max"]:                    # cracked after the first hit
-                pygame.draw.lines(self.screen, (40, 40, 50), False,
-                                  [(r.x + 8, r.y + 3), (r.x + 18, r.centery), (r.x + 12, r.bottom - 3)], 2)
-        else:
-            pygame.draw.rect(self.screen, _mix(col, (0, 0, 0), 0.35), r, border_radius=4)
-            pygame.draw.rect(self.screen, col, r.inflate(-4, -4), border_radius=3)
-        pygame.draw.line(self.screen, _mix(col, (255, 255, 255), 0.5), (r.x + 4, r.y + 3),
-                         (r.right - 5, r.y + 3), 2)
+        armour = br["max"] > 1
+        cracked = armour and br["hp"] < br["max"]
+        img = kit.sprite(("pu_brick", r.w, r.h, col, armour, cracked), r.w, r.h,
+                         lambda p: paint_brick(p, r.w, r.h, col, armour, cracked))
+        self.screen.blit(img, (r.x - 2, r.y - 2))
 
     def draw_energy_paddle(self, x, y, w, col, t, charged=False):
         r = pygame.Rect(0, 0, int(w), pu.PAD_H)
         r.center = (int(x), int(y))
         lights.bar_glow(self.screen, r, col, 18, 0.75 if charged else 0.45 + 0.08 * math.sin(t * 4))
-        pygame.draw.rect(self.screen, _mix(col, (0, 0, 0), 0.4), r, border_radius=8)
-        inner = r.inflate(-4, -6)
-        pygame.draw.rect(self.screen, (255, 255, 255) if charged else col, inner, border_radius=6)
-        pygame.draw.line(self.screen, (255, 255, 255), (inner.x + 6, inner.centery),
-                         (inner.right - 6, inner.centery), 2)
-        for ex in (r.x, r.right):                       # emitters on both ends
-            pygame.draw.circle(self.screen, (170, 175, 190), (ex, r.centery), 6)
-            pygame.draw.circle(self.screen, col, (ex, r.centery), 3)
+        img = kit.sprite(("pu_paddle", r.w, col, charged), r.w + 14, r.h,
+                         lambda p: paint_paddle(p, r.w, r.h, col, charged))
+        self.screen.blit(img, (r.x - 7 - 2, r.y - 2))
+        # a spark of energy running along it
+        run = (t * 1.6) % 1.0
+        lights.glow(self.screen, r.x + 6 + run * (r.w - 12), r.centery, 12, WHITE, 0.5)
 
     def draw_plasma_ball(self, b, fx=lambda v: v, fy=lambda v: v):
         smash = b.get("smash")
@@ -372,8 +389,9 @@ class PulsarUI:
                             pu.BALL_R * (0.8 + 1.2 * f), col, 0.55 * f)
         x, y = int(fx(b["x"])), int(fy(b["y"]))
         lights.glow(self.screen, x, y, pu.BALL_R * 4, (255, 150, 60) if not smash else (150, 200, 255))
-        pygame.draw.circle(self.screen, BALL_COL, (x, y), pu.BALL_R)
-        pygame.draw.circle(self.screen, WHITE, (x - 2, y - 2), pu.BALL_R // 2)
+        r = pu.BALL_R
+        kit.blit_center(self.screen, kit.sprite(("pu_ball", bool(smash)), 2 * r, 2 * r,
+                                                lambda p: paint_sphere(p, r, col, label=False)), x, y)
 
     def draw_pulsar_hud(self, g, t):
         scr = self.screen
@@ -496,3 +514,53 @@ class PulsarUI:
         self.draw_energy_paddle(W // 2 + 140 * math.sin(t * 1.3 - 0.3), top, 90, OTHER_COL, t)
         self.draw_energy_paddle(W // 2 + 140 * math.sin(t * 1.3 + 0.3), bottom, 90, MINE_COL, t)
         self.draw_plasma_ball({"x": bx, "y": by, "trail": [], "smash": False})
+
+
+# ----------------------------------------------------------------------
+# Smooth sprites (painted once, see main/sprite_kit.py)
+# ----------------------------------------------------------------------
+def paint_sphere(p, r, col, label=True):
+    """A shiny ball: lit from the top left, a dark rim, a white glint."""
+    p.circle(_mix(col, (0, 0, 0), 0.55), (r, r), r)
+    p.circle(Gradient(_mix(col, (255, 255, 255), 0.55), _mix(col, (0, 0, 0), 0.35), col),
+             (r, r), r - 1.5)
+    p.ellipse((255, 255, 255, 150), (r * 0.45, r * 0.3, r * 0.75, r * 0.5))
+    p.circle((255, 255, 255), (r * 0.7, r * 0.6), max(1.2, r * 0.13))
+
+
+def paint_pill(p, w, h, col):
+    p.rect(_mix(col, (0, 0, 0), 0.55), (0, 0, w, h), h / 2)
+    p.rect(Gradient(_mix(col, (255, 255, 255), 0.45), _mix(col, (0, 0, 0), 0.3)),
+           (1.5, 1.5, w - 3, h - 3), h / 2 - 1.5)
+    p.rect((255, 255, 255, 110), (h / 2, 3, w - h, 3), 1.5)
+
+
+def paint_brick(p, w, h, col, armour, cracked):
+    if armour:                                   # metal with a coloured core
+        p.rect(Gradient((190, 195, 210), (80, 84, 98)), (0, 0, w, h), 4)
+        for bx in (4, w - 4):                    # rivets
+            p.circle((60, 62, 72), (bx, h / 2), 1.6)
+        p.rect(Gradient(_mix(col, (255, 255, 255), 0.3), _mix(col, (0, 0, 0), 0.4)),
+               (7, 4, w - 14, h - 8), 3)
+        if cracked:
+            p.lines((30, 30, 40), [(8, 2), (18, h / 2), (12, h - 2)], 1.6)
+            p.lines((30, 30, 40), [(18, h / 2), (26, h / 2 - 3)], 1.2)
+    else:
+        p.rect(_mix(col, (0, 0, 0), 0.5), (0, 0, w, h), 4)
+        p.rect(Gradient(_mix(col, (255, 255, 255), 0.35), _mix(col, (0, 0, 0), 0.25)),
+               (1.5, 1.5, w - 3, h - 3), 3)
+    p.rect((255, 255, 255, 120), (4, 2.5, w - 8, 2), 1)
+
+
+def paint_paddle(p, w, h, col, charged):
+    """An energy paddle between two metal emitters (7 px wider on both sides)."""
+    core = (255, 255, 255) if charged else col
+    x0 = 7
+    p.rect(_mix(col, (0, 0, 0), 0.5), (x0, 0, w, h), h / 2)
+    p.rect(Gradient(_mix(core, (255, 255, 255), 0.6), _mix(core, (0, 0, 0), 0.25), core),
+           (x0 + 1.5, 1.5, w - 3, h - 3), h / 2 - 1.5)
+    p.rect((255, 255, 255, 170), (x0 + 8, h / 2 - 1.5, w - 16, 3), 1.5)
+    for ex in (x0, x0 + w):                      # emitters on both ends
+        p.circle(Gradient((225, 230, 240), (90, 94, 110)), (ex, h / 2), 7.5)
+        p.circle((40, 42, 52), (ex, h / 2), 4)
+        p.circle(col, (ex, h / 2), 2.6)
