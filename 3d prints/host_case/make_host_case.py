@@ -54,6 +54,13 @@ CASE_SCREW_CLEAR = 3.4     # hole in the lid
 CASE_SCREW_HEAD = 6.4      # counterbore for the screw head
 TOWER_HOLE_DEPTH = 14.0    # how deep the pilot holes go into the towers
 
+# Add-on standoffs for a base printed before the standoff fix (its inside floor is flat,
+# with a 2.7 mm hole where each standoff should be). They plug into those holes.
+RETRO_H = 5.0              # floor to the underside of the Pi: what that base's port openings expect
+RETRO_D, RETRO_FOOT = 6.0, 7.5     # body and foot diameter (the foot gives the glue more grip)
+RETRO_PEG, RETRO_PEG_L = 2.3, 1.6  # peg that goes into the floor hole (the floor is 2 mm)
+RETRO_PILOT, RETRO_PILOT_L = 2.2, 4.4  # pilot hole for an M2.5 x 6 self-tapping screw
+
 FAN = True                 # 4 screw holes for a 30 x 30 mm fan under the turbine grille
 FAN_POS = (30.0, 31.0)     # over the processor (x, y in board coordinates)
 FAN_HOLES = 24.0           # hole spacing of a 30 mm fan
@@ -232,11 +239,12 @@ def base():
     # landing plinth round the bottom: 0.8 mm wider, with a stepped 45 degree chamfer
     solid.append(prism(hull_outline(0.8), 0.0, 1.6))
     solid.append(stepped(hull_outline, 1.6, 2.4, 0.8, 0.0))
-    # Pi standoffs
+    # Pi standoffs: added AFTER the inside is hollowed out (see the end), or that cut eats them
+    standoffs = []
     for hx, hy in PI_HOLES:
-        solid.append(prism(circle(hx, hy, STANDOFF_D / 2), FLOOR - 0.01, Z_PCB_BOTTOM))
+        standoffs.append(prism(circle(hx, hy, STANDOFF_D / 2), FLOOR - 0.01, Z_PCB_BOTTOM))
         # wider foot, so the tall standoff doesn't snap off
-        solid.append(stepped(lambda d, hx=hx, hy=hy: circle(hx, hy, STANDOFF_D / 2 + d),
+        standoffs.append(stepped(lambda d, hx=hx, hy=hy: circle(hx, hy, STANDOFF_D / 2 + d),
                              FLOOR - 0.01, FLOOR + 2.0, 1.5, 0.0))
     # armour plate with rivets on the front wall, right of the ports
     solid.append(wall_box("front", 61.0, 85.0, Z_PCB + 3.5, H - 4.0, 0.8, 0.1))
@@ -253,11 +261,12 @@ def base():
 
     cuts = [prism(inside, FLOOR, H + 1.0)]
     # holes for the Pi screws, through standoff and floor
+    screw_holes = []
     for hx, hy in PI_HOLES:
-        cuts.append(prism(circle(hx, hy, PI_SCREW / 2), -1.0, Z_PCB_BOTTOM + 1.0))
-        cuts.append(cone(hx, hy, Z_PCB_BOTTOM - LEAD_IN, PI_SCREW / 2, PI_SCREW / 2 + LEAD_IN + 0.02))
+        screw_holes.append(prism(circle(hx, hy, PI_SCREW / 2), -1.0, Z_PCB_BOTTOM + 1.0))
+        screw_holes.append(cone(hx, hy, Z_PCB_BOTTOM - LEAD_IN, PI_SCREW / 2, PI_SCREW / 2 + LEAD_IN + 0.02))
         # same funnel underneath, for a bolt pushed up from below
-        cuts.append(cone(hx, hy, -0.02, PI_SCREW / 2 + LEAD_IN + 0.02, PI_SCREW / 2, LEAD_IN + 0.02))
+        screw_holes.append(cone(hx, hy, -0.02, PI_SCREW / 2 + LEAD_IN + 0.02, PI_SCREW / 2, LEAD_IN + 0.02))
     # pilot holes for the lid screws in the towers
     for tx, ty in TOWERS:
         cuts.append(prism(circle(tx, ty, CASE_SCREW / 2), H - TOWER_HOLE_DEPTH, H + 1.0))
@@ -309,7 +318,7 @@ def base():
             X_OUT0 + 0.3, Y_OUT0 + 0.3, X_OUT1 - 0.3, Y_OUT1 - 0.3, CORNER_R)
         for z in (9.0, 15.0, 21.0):
             cuts.append(prism(groove, z, z + 0.8))
-    return m - union(cuts)
+    return (m - union(cuts) + union(standoffs)) - union(screw_holes)
 
 
 # ----------------------------------------------------------------------------
@@ -392,6 +401,26 @@ def lid():
 
 
 # ----------------------------------------------------------------------------
+# Add-on standoffs (printed top side down, peg up: no supports)
+# ----------------------------------------------------------------------------
+def retro_standoff():
+    """One standoff, standing the right way up: z = 0 on the floor, peg below."""
+    body = prism(circle(0, 0, RETRO_D / 2), 0.0, RETRO_H)
+    # 45 degree flared foot: prints upside down without supports
+    foot = cone(0, 0, 0.0, RETRO_FOOT / 2, RETRO_D / 2, (RETRO_FOOT - RETRO_D) / 2)
+    peg = prism(circle(0, 0, RETRO_PEG / 2), -RETRO_PEG_L, 0.01)
+    pilot = prism(circle(0, 0, RETRO_PILOT / 2), RETRO_H - RETRO_PILOT_L, RETRO_H + 1.0)
+    lead = cone(0, 0, RETRO_H - 0.6, RETRO_PILOT / 2, RETRO_PILOT / 2 + 0.62)
+    return union([body, foot, peg]) - union([pilot, lead])
+
+
+def retro_standoffs():
+    """4 of them in a row, flipped so the top (screw end) lies on the bed."""
+    one = retro_standoff().rotate((180, 0, 0)).translate((0, 0, RETRO_H))
+    return union([one.translate((i * 10.0, 0, 0)) for i in range(4)])
+
+
+# ----------------------------------------------------------------------------
 # Checks
 # ----------------------------------------------------------------------------
 def parts_solid(lift=0.0, sweep=0.0):
@@ -429,6 +458,12 @@ def check(b, l):
         if name == "board":       # it sits on the standoffs: check it a hair higher
             part = part.translate((0, 0, 0.01))
         report(name, (part ^ b).volume(), part.min_gap(b, 10.0))
+    print("Pi rests on the standoffs (not on the floor):")
+    for hx, hy in PI_HOLES:
+        under = box(hx - 2.5, hx + 2.5, hy - 2.5, hy + 2.5, Z_PCB_BOTTOM - 0.3, Z_PCB_BOTTOM - 0.01)
+        held = (under ^ b).volume() > 1.0
+        ok = ok and held
+        print("  standoff at %-22s %s" % ("(%.1f, %.1f)" % (hx, hy), "ok  " if held else "MISSING"))
     print("Board goes straight down into the base (swept from above):")
     report("whole Pi, lowered in", (parts_solid(0.01, H) ^ b).volume(), 99)
     print("Plugs slide in from outside to their socket:")
@@ -482,6 +517,7 @@ def main():
     here = os.path.dirname(os.path.abspath(__file__))
     write_stl(os.path.join(here, "host_case_base.stl"), b)
     write_stl(os.path.join(here, "host_case_lid.stl"), l)
+    write_stl(os.path.join(here, "host_case_addon_standoffs.stl"), retro_standoffs())
     return 0 if ok else 1
 
 

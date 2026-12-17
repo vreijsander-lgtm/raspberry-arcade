@@ -11,6 +11,7 @@ design, with no logos, lettering or copies of any film's ship or droid.
 |------|------------|
 | [host_case_base.stl](host_case_base.stl) | the hull: the Pi screws onto 4 standoffs (9 mm tall) inside |
 | [host_case_lid.stl](host_case_lid.stl) | the top deck: screws onto the 4 corner towers |
+| [host_case_addon_standoffs.stl](host_case_addon_standoffs.stl) | 4 add-on standoffs, **only** for a base printed before 17 Dec 2026 (see below) |
 | [make_host_case.py](make_host_case.py) | the source: every size is a setting at the top; it checks the fit and writes the STLs |
 
 Outside size: **about 107 x 76 x 35 mm** with the towers and lid (the hull itself is
@@ -65,6 +66,24 @@ and HDMI cables hang down.
 4. Put the lid on and screw it into the 4 corner towers with the M3 screws. Don't
    over-tighten them in plastic.
 
+## Printed the base before 17 Dec 2026? Add the standoffs
+
+Bases made before 17 December 2026 came out with **no standoffs**: a bug in the script cut
+them away with the inside of the hull. In those bases the Pi lies flat on the floor, about
+5 mm too low, so the ports don't line up with their openings. You don't need to reprint
+the base. Print [host_case_addon_standoffs.stl](host_case_addon_standoffs.stl) instead (4
+small parts, about 10 minutes, no supports, flat top on the bed as the file has them).
+
+1. Push the peg of each add-on standoff into one of the 4 small holes in the floor. A drop
+   of superglue under the foot keeps it in place.
+2. Put the Pi on top and screw it down with 4 x **M2.5 x 6 mm** self-tapping screws.
+
+They are exactly 5 mm tall: the height those older bases' port openings were made for.
+They make the Pi 5 mm higher than it is now and line every port up. Don't make them
+taller, because the micro-HDMI and USB plugs would then catch on the top of their openings.
+
+If the peg is too tight for the hole, sand it a little or lower `RETRO_PEG` in the script.
+
 ## Changing it
 
 Install the two packages once, then run the script:
@@ -77,6 +96,7 @@ python make_host_case.py
 It first checks the fit, then writes both STL files. You can also run
 `python make_host_case.py --check` to check only. The check makes sure that:
 
+- the Pi really rests on its 4 standoffs (and not on the floor),
 - the board and every connector have room inside the hull,
 - the Pi can be lowered in straight from above,
 - every plug (USB-A, RJ45, USB-C, micro-HDMI, audio, the card) can slide in from outside
