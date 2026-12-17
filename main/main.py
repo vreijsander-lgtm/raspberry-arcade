@@ -36,6 +36,7 @@ import pygame
 from arcade_core import BASE_DIR, Input, Menu, Scores, load_config
 import fx as lights
 import sprite_kit as kit
+import menu_art
 from sprite_kit import Gradient
 import multiplayer as mp
 from arcade_games import (FOLDER, GAME_MODES, GAME_STARTS, GAME_TITLES, GAME_VIEWS, GAMES,
@@ -792,6 +793,8 @@ class App(MultiplayerUI, ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
             self.text(line, self.font_med if i == 0 else self.font_small,
                       GOLD if i == 0 else (190, 180, 230), (cx, 168 + i * 34), "center")
         m = self._menu_assets()
+        self.draw_button_panel(top, len(menu.items), step,
+                               (255, 70, 90) if title in ("GAME OVER", "YOU ARE OUT!") else NEON_CYAN)
         for i, item in enumerate(menu.items):
             self.draw_menu_button(self.menu_label(i, item), i == menu.sel,
                                   top + i * step, t, m)
@@ -1009,6 +1012,7 @@ class App(MultiplayerUI, ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
                   (cx, 222), "center")
         self.text(self.entry_ctx.get("prompt", "ENTER YOUR NAME"), self.font_small, NEON_CYAN,
                   (cx, 278), "center")
+        self.screen.blit(menu_art.panel(W - 8, 462, (255, 170, 40)), (4, 300))
         # the name so far: one slot per letter, a blinking line where the next one goes
         name = self.name_text
         step = 44

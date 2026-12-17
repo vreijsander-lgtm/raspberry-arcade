@@ -19,6 +19,7 @@ import time
 import pygame
 
 import fx
+import menu_art
 from common import W, H, WHITE, GOLD
 from tetris import COLORS, ROTATIONS
 
@@ -60,6 +61,9 @@ BUTTON_EDGE = (70, 50, 130)
 GRID_Y = 880                     # their neon grid sits a bit lower
 HUD_LABEL = (140, 170, 230)
 MEDALS = ((255, 205, 60), (205, 215, 235), (220, 140, 80))   # gold, silver, bronze
+MENU_GAME_OF = {"main": "tetris", "sh_main": "shooter", "pu_main": "pulsar", "st_main": "toss"}
+TICKER_GAMES = [("TETRIS", "tetris"), ("SPACE SHOOTER", "shooter"), ("PULSAR", "pulsar"),
+                ("STAR TOSS", "toss")]
 
 
 # what each of the arcade's own games' cards says:
@@ -245,6 +249,9 @@ class TitleUI:
             if br > 235 and size == 2:                    # the brightest ones twinkle
                 fx.glow(scr, sx, y, 9, (150, 180, 255), tw - 0.3)
         self.draw_shooting_stars(t)
+        self.draw_satellite(t)
+        self.draw_score_ticker(t)
+        self.draw_hud_corners(t, 44, HORIZON - 12)
 
         # the star: a slowly turning star burst coming out of the "D"
         cx = W // 2
@@ -456,6 +463,10 @@ class TitleUI:
             self.draw_pulsar_icon(box, t)
         elif state == "st_main":
             self.draw_toss_icon(box, t)
+        elif state == "sg:sg-blipdash":
+            menu_art.blip_icon(self.screen, box, t)
+        elif state == "sg:sg-coreguard":
+            menu_art.core_icon(self.screen, box, t)
         elif state.startswith("sg:"):
             self.draw_more_icon(box, t)
         elif state == "folder":
@@ -749,9 +760,11 @@ class TitleUI:
         if preview is None:
             self.draw_sparkles(t, 280)
 
+        panel = self.draw_button_panel(top, len(menu.items), MENU_STEP, accent)
         for i, item in enumerate(menu.items):
             self.draw_menu_button(self.menu_label(i, item), menu.sel == i,
                                   top + i * MENU_STEP, t, m)
+        self.draw_best_panel(which, panel.bottom + 14, H - 84)
         if preview is None:
             self.draw_neon_grid(t)
         desc = self.mode_desc(which) if hasattr(self, "mode_desc") else ""
@@ -764,15 +777,17 @@ class TitleUI:
                   (200, 190, 240), (cx, H - 24), "center")
 
     def draw_menu_button(self, label, sel, y, t, m):
-        """One neon button (the same look as in the games' own menus)."""
+        """One neon button (the same look as in the games' own menus): glass
+        with corner brackets, light slots and a small icon for what it does."""
         scr = self.screen
         rect = pygame.Rect(0, 0, MENU_W, MENU_H)
         rect.center = (W // 2, y)
         art = self._button_art()
+        name = menu_art.icon_name(label)
         if sel:
             pulse = 0.6 + 0.4 * math.sin(t * 5)
             fx.bar_glow(scr, rect, NEON_CYAN, 16, 0.35 + 0.25 * pulse, hollow=True)   # light around it
-            scr.blit(art["on"], rect)
+            scr.blit(menu_art.button(MENU_W, MENU_H, True, NEON_CYAN), rect)
             # a shine that sweeps over the button now and then
             sweep = (t * 0.8) % 2.2
             if sweep < 1.0:
@@ -781,7 +796,8 @@ class TitleUI:
                 for k in range(-2, 3):
                     fx.glow(scr, sx + k * 9, y + k * 12, 26, (255, 255, 255), 0.22)
                 scr.set_clip(None)
-            pygame.draw.rect(scr, _mix(NEON_CYAN, WHITE, 0.3 * pulse), rect, 3, border_radius=16)
+            for x in (rect.x + 17, rect.right - 17):         # the light slots glow
+                fx.glow(scr, x, y, 14, NEON_CYAN, 0.35 + 0.4 * pulse)
             bob = int(4 * math.sin(t * 6))
             for side in (-1, 1):                             # arrows on both sides
                 ax = rect.centerx + side * (rect.w // 2 + 22 + bob)
@@ -790,10 +806,129 @@ class TitleUI:
                 pygame.draw.polygon(scr, GOLD, pts)
             img = art["font"].render(label, True, (255, 255, 255))
             fx.glow(scr, W // 2, y, 34, NEON_CYAN, 0.3)
+            ic = menu_art.icon(name, GOLD)
         else:
-            scr.blit(art["off"], rect)
+            scr.blit(menu_art.button(MENU_W, MENU_H, False, NEON_CYAN), rect)
             img = art["font"].render(label, True, (175, 170, 210))
-        scr.blit(img, img.get_rect(center=(W // 2, y + 1)))
+            ic = menu_art.icon(name, (120, 110, 175))
+        scr.blit(ic, ic.get_rect(center=(rect.x + 46, y)))
+        scr.blit(img, img.get_rect(center=(W // 2 + 8, y + 1)))
+
+    def draw_button_panel(self, top, count, step=MENU_STEP, accent=NEON_CYAN):
+        """The framed glass panel behind a column of buttons."""
+        h = (count - 1) * step + MENU_H + 44
+        rect = pygame.Rect(0, 0, MENU_W + 104, h)
+        rect.midtop = (W // 2, top - MENU_H // 2 - 22)
+        self.screen.blit(menu_art.panel(rect.w, rect.h, accent), rect)
+        return rect
+
+    def draw_best_panel(self, which, y0, y1):
+        """The game's best 3 scores (in the chosen mode) under its menu."""
+        game = MENU_GAME_OF.get(which)
+        if not game or y1 - y0 < 100:
+            return
+        try:
+            mode = self.mode_of(game)
+        except KeyError:                       # a game without modes (Star Toss)
+            mode = "CLASSIC"
+        board = self.board(self.board_key(game, mode))
+        accent = MENU_ACCENT.get(which, NEON_CYAN)
+        rows = max(1, min(3, (y1 - y0 - 48) // 30))
+        rect = pygame.Rect(0, 0, MENU_W + 104, 48 + rows * 30)
+        rect.midtop = (W // 2, y0)
+        self.screen.blit(menu_art.panel(rect.w, rect.h, accent, header=True), rect)
+        trophy = menu_art.icon("trophy", GOLD, 20)
+        self.screen.blit(trophy, (rect.x + 22, rect.y + 10))
+        self.text("BEST SCORES", self.font_small, GOLD, (rect.x + 50, rect.y + 21), "midleft")
+        self.text(mode, self.font_tiny, _mix(accent, WHITE, 0.4),
+                  (rect.right - 22, rect.y + 21), "midright")
+        entries = board.entries[:rows] if board else []
+        if not entries:
+            self.text("NO SCORES YET", self.font_small, (150, 145, 190),
+                      (rect.centerx, rect.y + 44 + rows * 15), "center")
+            return
+        for i, e in enumerate(entries):
+            y = rect.y + 58 + i * 30
+            md = menu_art.medal(i, 22)
+            self.screen.blit(md, md.get_rect(center=(rect.x + 34, y)))
+            self.text(str(i + 1), self.font_tiny, (30, 24, 40), (rect.x + 34, y + 1), "center")
+            self.text(e["name"], self.font_small, WHITE if i == 0 else (205, 200, 235),
+                      (rect.x + 56, y), "midleft")
+            self.text(str(e["score"]), self.font_small, GOLD if i == 0 else (230, 200, 120),
+                      (rect.right - 24, y), "midright")
+
+    def draw_score_ticker(self, t):
+        """A strip at the top of the start screen with every game's top score
+        scrolling by (only when there are scores)."""
+        parts = []
+        for title, key in TICKER_GAMES + [(g["title"], g["key"]) for g in getattr(self, "sg_games", [])]:
+            b = self.boards.get(key)
+            if b and b.entries:
+                parts.append((title, b.entries[0]["name"], b.entries[0]["score"]))
+        if not parts:
+            return
+        cache = self.__dict__.setdefault("_ticker", {})
+        key = tuple(parts)
+        strip = cache.get(key)
+        if strip is None:
+            cache.clear()
+            f = self.font_tiny
+            imgs = []
+            for title, name, score in parts:
+                for txt, col in ((title, NEON_CYAN), ("  " + name + "  ", WHITE), (str(score), GOLD),
+                                 ("      *      ", (110, 100, 170))):
+                    imgs.append(f.render(txt, True, col))
+            w = sum(i.get_width() for i in imgs)
+            strip = pygame.Surface((max(w, W), f.get_height()), pygame.SRCALPHA)
+            x = 0
+            for img in imgs:
+                strip.blit(img, (x, 0))
+                x += img.get_width()
+            cache[key] = strip
+        scr = self.screen
+        bar = pygame.Rect(0, 6, W, 26)
+        scr.blit(menu_art.panel(W + 8, 26, (90, 120, 200)), (-4, 6))
+        scr.set_clip(pygame.Rect(48, bar.y, W - 62, bar.h))
+        sw = strip.get_width()
+        x = -int(t * 40) % sw
+        for k in (-1, 0, 1):
+            scr.blit(strip, (48 + x + k * sw, bar.centery - strip.get_height() // 2))
+        scr.set_clip(None)
+        # a gold badge with a trophy at the left end
+        badge = pygame.Rect(8, bar.y + 2, 36, bar.h - 4)
+        pygame.draw.rect(scr, (40, 28, 8), badge, border_radius=8)
+        pygame.draw.rect(scr, GOLD, badge, 1, border_radius=8)
+        trophy = menu_art.icon("trophy", GOLD, 18)
+        fx.glow(scr, badge.centerx, bar.centery, 18, GOLD, 0.4)
+        scr.blit(trophy, trophy.get_rect(center=badge.center))
+
+    def draw_hud_corners(self, t, top=40, bottom=H - 40):
+        """Thin sci-fi brackets in the corners of the screen, like a viewfinder."""
+        col = _mix(NEON_CYAN, (20, 30, 60), 0.35 + 0.1 * math.sin(t * 2))
+        for x, dx in ((6, 1), (W - 7, -1)):
+            for y, dy in ((top, 1), (bottom, -1)):
+                pygame.draw.lines(self.screen, col, False,
+                                  [(x, y + dy * 34), (x, y), (x + dx * 34, y)], 2)
+                pygame.draw.circle(self.screen, col, (x + dx * 6, y + dy * 6), 2)
+        for k in range(6):                               # a little scale on both sides
+            y = (top + bottom) // 2 - 50 + k * 20
+            for x, dx in ((6, 1), (W - 7, -1)):
+                pygame.draw.line(self.screen, _mix(col, (0, 0, 0), 0.4), (x, y), (x + dx * (8 if k % 2 else 4), y))
+
+    def draw_satellite(self, t):
+        """A small satellite circling the big planet (behind the cards)."""
+        a = t * 0.35
+        x = 470 + math.cos(a) * 170
+        y = 640 + math.sin(a) * 52
+        if math.sin(a) < -0.2 and abs(x - 470) < 120:     # behind the planet
+            return
+        scr = self.screen
+        for side in (-1, 1):                              # solar panels
+            pygame.draw.rect(scr, (50, 80, 160), (int(x + side * 9 - (8 if side < 0 else 0)), int(y - 3), 8, 6))
+            pygame.draw.rect(scr, (130, 170, 240), (int(x + side * 9 - (8 if side < 0 else 0)), int(y - 3), 8, 6), 1)
+        pygame.draw.circle(scr, (200, 205, 220), (int(x), int(y)), 4)
+        if int(t * 2) % 2:
+            fx.glow(scr, x, y - 5, 10, (255, 80, 80), 0.9)
 
     def _button_art(self):
         """The two button pictures (made once): a glass bar that is lighter at

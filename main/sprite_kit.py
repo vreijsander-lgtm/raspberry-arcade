@@ -49,6 +49,15 @@ class Pen:
     def _w(self, width):
         return 0 if width == 0 else max(1, int(width * SS))
 
+    def _outline(self, color, draw):
+        """draw(surface, colour) for lines; a see-through colour is blended on top."""
+        if len(color) == 4:
+            tmp = pygame.Surface(self.surf.get_size(), pygame.SRCALPHA)
+            draw(tmp, color)
+            self.surf.blit(tmp, (0, 0))
+        else:
+            draw(self.surf, color)
+
     @staticmethod
     def shade(color, top=1.35, bottom=0.55, mid=None):
         """A gradient from a lighter to a darker version of color."""
@@ -80,14 +89,14 @@ class Pen:
     def poly(self, fill, pts, width=0):
         pts = [self._p(p) for p in pts]
         if width:
-            pygame.draw.polygon(self.surf, fill, pts, self._w(width))
+            self._outline(fill, lambda s, c: pygame.draw.polygon(s, c, pts, self._w(width)))
         else:
             self._fill(fill, lambda s, c: pygame.draw.polygon(s, c, pts))
 
     def circle(self, fill, c, r, width=0):
         c = self._p(c)
         if width:
-            pygame.draw.circle(self.surf, fill, c, int(r * SS), self._w(width))
+            self._outline(fill, lambda s, col: pygame.draw.circle(s, col, c, int(r * SS), self._w(width)))
         else:
             self._fill(fill, lambda s, col: pygame.draw.circle(s, col, c, int(r * SS)))
 
@@ -95,7 +104,7 @@ class Pen:
         x, y = self._p(rect[:2])
         r = pygame.Rect(x, y, rect[2] * SS, rect[3] * SS)
         if width:
-            pygame.draw.ellipse(self.surf, fill, r, self._w(width))
+            self._outline(fill, lambda s, c: pygame.draw.ellipse(s, c, r, self._w(width)))
         else:
             self._fill(fill, lambda s, col: pygame.draw.ellipse(s, col, r))
 
@@ -104,15 +113,16 @@ class Pen:
         r = pygame.Rect(x, y, rect[2] * SS, rect[3] * SS)
         rad = int(radius * SS)
         if width:
-            pygame.draw.rect(self.surf, fill, r, self._w(width), border_radius=rad)
+            self._outline(fill, lambda s, c: pygame.draw.rect(s, c, r, self._w(width), border_radius=rad))
         else:
             self._fill(fill, lambda s, col: pygame.draw.rect(s, col, r, border_radius=rad))
 
     def line(self, color, a, b, width=1):
-        pygame.draw.line(self.surf, color, self._p(a), self._p(b), self._w(width))
+        self._outline(color, lambda s, c: pygame.draw.line(s, c, self._p(a), self._p(b), self._w(width)))
 
     def lines(self, color, pts, width=1, closed=False):
-        pygame.draw.lines(self.surf, color, closed, [self._p(p) for p in pts], self._w(width))
+        pts = [self._p(p) for p in pts]
+        self._outline(color, lambda s, c: pygame.draw.lines(s, c, closed, pts, self._w(width)))
 
 
 def sprite(key, w, h, paint, pad=2):
