@@ -4,7 +4,7 @@ menus of the games, in a space-saga style: deep space, ringed planets, a gold
 title and hologram-blue panels.
 
 This is a mixin like shooter_ui: main.py's App inherits from it, so it can use
-App's helpers (self.text, self.sprite, self.draw_player_ship, self.scores, ...).
+App's helpers (self.text, self.sprite, self.draw_player_ship, self.boards, ...).
 
 Everything expensive (gradient background, glowing logo, star burst) is drawn
 once and cached; each frame only blits those and draws a few lines, so it stays
@@ -26,7 +26,6 @@ ARCADE_NAME = "ICT-ACADEMIE ARCADE"
 # (the names are from the old neon look; the colours are the space-saga theme)
 NEON_CYAN = (90, 185, 255)       # hologram blue
 NEON_PINK = (255, 175, 50)       # saga gold
-NEON_PURPLE = (110, 130, 255)
 SKY_TOP = (1, 2, 10)
 SKY_BOTTOM = (12, 18, 46)
 PANEL_EDGE = (60, 90, 150)       # thin border of panels and buttons
@@ -381,10 +380,7 @@ class TitleUI:
                     return g["about"], self.board(g["key"]), g["author"]
             return "", None, ""
         tag, board, maker = CARD_INFO.get(state, ("", None, ""))
-        boards = {"tetris": self.scores, "shooter": self.scores_sh,
-                  "pulsar": getattr(self, "scores_pu", None),
-                  "toss": getattr(self, "scores_st", None)}
-        return tag, boards.get(board), maker
+        return tag, self.boards.get(board), maker
 
     def draw_card_icon(self, state, box, t):
         if state == "main":

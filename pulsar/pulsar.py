@@ -648,7 +648,6 @@ class Pulsar:
 # ----------------------------------------------------------------------------
 WIN_POINTS = 7
 MATCH_OVER_TIME = 4.0
-ACTIONS = ("left", "right", "button2")
 PHASES = ("serve", "play", "point", "matchover")
 
 

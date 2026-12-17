@@ -138,10 +138,6 @@ class StarToss:
     def level(self):
         return self.throw_no
 
-    @property
-    def meters(self):
-        return int(self.best_h / PX_PER_M)
-
     def next_throw(self):
         self.throw_no += 1
         self.phase = "ready"             # ready -> spin -> fly -> result
@@ -211,9 +207,6 @@ class StarToss:
     def dizziness(self):
         """0..1: how dizzy the launcher is getting (it drops you at 1)."""
         return min(1.0, self.held_t / DIZZY_TIME) if self.phase == "spin" else 0.0
-
-    def spin_power(self):
-        return self.dizziness()
 
     def pup_r(self, p):
         return PUP_R * SIZES[p["size"]][0]
@@ -309,13 +302,6 @@ class StarToss:
         self.pups = [self._pup(hx, hh, side * self.rng.uniform(280.0, 480.0), -320.0)]
         self.phase, self.phase_t = "fly", 0.0
         self.popups.append(["TOO DIZZY!", CENTRE, 240, 0.0])
-
-    def throw_dir(self):
-        """Unit vector (x, up) the astronaut would fly if let go now."""
-        a = self.angle + self.pad_tilt()
-        dx, du = -math.sin(a) * LAUNCH_X_SCALE, math.cos(a)
-        n = math.hypot(dx, du) or 1.0
-        return dx / n, du / n
 
     # ------------------------------------------------------------------
     def _fly(self, dt):

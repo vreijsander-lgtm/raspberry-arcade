@@ -12,7 +12,7 @@ import time
 import pygame
 
 import pulsar as pu
-from common import W, H, WHITE, GOLD, RED
+from common import W, WHITE, GOLD
 
 MINE_COL = (80, 170, 255)            # your energy paddle (blue)
 OTHER_COL = (255, 70, 70)            # the computer's / the other player's (red)
@@ -66,32 +66,12 @@ class PulsarUI:
         self.__dict__.setdefault("_pu_presses", []).extend(presses)
 
     def handle_pu_pause(self, presses):
-        r = self.menus["pu_pause"].handle(presses)
-        if not r:
-            return
-        kind, idx = r
-        if kind == "back" or (kind == "ok" and idx == 0):
-            self.set_state("pu_play")
-        elif kind == "ok":
-            if idx == 1:
-                self.start_pulsar()
-            elif idx == 2:
-                self.show_scores("pu_pause", game=self.board_key("pulsar", self.game.mode))
-            elif idx == 3:
-                self.set_state("pu_main")
+        self.pause_menu(presses, "pu_pause", "pu_play",
+                        self.start_pulsar, self.board_key("pulsar", self.game.mode), "pu_main")
 
     def handle_pu_over(self, presses):
-        r = self.menus["pu_over"].handle(presses)
-        if not r:
-            return
-        kind, idx = r
-        if kind == "ok":
-            if idx == 0:
-                self.start_pulsar()
-            elif idx == 1:
-                self.show_scores("pu_over", game=self.board_key("pulsar", self.game.mode))
-            elif idx == 2:
-                self.set_state("pu_main")
+        self.over_menu(presses, "pu_over", self.start_pulsar,
+                       self.board_key("pulsar", self.game.mode), "pu_main")
 
     def update_pu_play(self, dt):
         g = self.game

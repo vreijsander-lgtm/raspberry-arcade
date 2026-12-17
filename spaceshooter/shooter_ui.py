@@ -13,7 +13,7 @@ import time
 import pygame
 
 import shooter as sh
-from common import W, H, WHITE, GREY, GOLD, RED, GREEN
+from common import W, WHITE, GREY, GOLD, RED, GREEN
 
 SPACE_BG = (5, 5, 16)
 SENT_COLOR = (255, 60, 200)            # outline of enemies sent by another player
@@ -98,32 +98,12 @@ class ShooterUI:
             self.set_state("sh_pause")
 
     def handle_sh_pause(self, presses):
-        r = self.menus["sh_pause"].handle(presses)
-        if not r:
-            return
-        kind, idx = r
-        if kind == "back" or (kind == "ok" and idx == 0):
-            self.set_state("sh_play")
-        elif kind == "ok":
-            if idx == 1:
-                self.start_shooter()
-            elif idx == 2:
-                self.show_scores("sh_pause", game=self.board_key("shooter", self.game.mode))
-            elif idx == 3:
-                self.set_state("sh_main")
+        self.pause_menu(presses, "sh_pause", "sh_play",
+                        self.start_shooter, self.board_key("shooter", self.game.mode), "sh_main")
 
     def handle_sh_over(self, presses):
-        r = self.menus["sh_over"].handle(presses)
-        if not r:
-            return
-        kind, idx = r
-        if kind == "ok":
-            if idx == 0:
-                self.start_shooter()
-            elif idx == 1:
-                self.show_scores("sh_over", game=self.board_key("shooter", self.game.mode))
-            elif idx == 2:
-                self.set_state("sh_main")
+        self.over_menu(presses, "sh_over", self.start_shooter,
+                       self.board_key("shooter", self.game.mode), "sh_main")
 
     def update_sh_play(self, dt):
         g = self.game

@@ -10,13 +10,12 @@ import time
 import pygame
 
 import toss as ts
-from common import W, H, WHITE, GOLD, RED
+from common import W, H, WHITE, GOLD
 
 GROUND_Y = 900                      # screen y of height 0 (when the camera is at the bottom)
 HELPER_COL = (80, 220, 170)
 GRUMPY_COL = (235, 70, 70)
 SUIT_COLS = [(255, 150, 60), (120, 230, 120), (255, 110, 170), (250, 220, 90)]
-STAR_COL = (255, 230, 120)
 POWER_COLS = {"multi": (80, 230, 255), "rocket": (255, 80, 60), "giant": (255, 160, 60),
               "tiny": (240, 90, 220), "bounce": (180, 140, 255), "throw": (120, 255, 150),
               "mystery": (255, 230, 120)}
@@ -62,32 +61,10 @@ class TossUI:
         self.__dict__.setdefault("_st_presses", []).extend(presses)
 
     def handle_st_pause(self, presses):
-        r = self.menus["st_pause"].handle(presses)
-        if not r:
-            return
-        kind, idx = r
-        if kind == "back" or (kind == "ok" and idx == 0):
-            self.set_state("st_play")
-        elif kind == "ok":
-            if idx == 1:
-                self.start_toss()
-            elif idx == 2:
-                self.show_scores("st_pause", game="toss")
-            elif idx == 3:
-                self.set_state("st_main")
+        self.pause_menu(presses, "st_pause", "st_play", self.start_toss, "toss", "st_main")
 
     def handle_st_over(self, presses):
-        r = self.menus["st_over"].handle(presses)
-        if not r:
-            return
-        kind, idx = r
-        if kind == "ok":
-            if idx == 0:
-                self.start_toss()
-            elif idx == 1:
-                self.show_scores("st_over", game="toss")
-            elif idx == 2:
-                self.set_state("st_main")
+        self.over_menu(presses, "st_over", self.start_toss, "toss", "st_main")
 
     def update_st_play(self, dt):
         g = self.game

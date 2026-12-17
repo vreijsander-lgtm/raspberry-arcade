@@ -251,6 +251,12 @@ Restart the arcade (or the Pi) afterwards.
 picade/
 ├── main/          the arcade: start menu, menus, scoreboards, multiplayer, settings
 │   ├── run.sh, install.sh, enable_autostart.sh   ← the scripts you run on the Pi
+│   ├── main.py          the arcade itself (run.sh starts it): screens, Tetris, scoreboard
+│   ├── arcade_core.py   settings (config.json), scoreboards, controls, menus
+│   ├── arcade_games.py  the list of the arcade's own games and their modes
+│   ├── title_ui.py      the start screen and the arcade look
+│   ├── mp_ui.py         the multiplayer screens (the network part: multiplayer.py)
+│   ├── more_games_ui.py runs the games from more_games/
 │   └── TUTORIAL.md                               ← the full guide
 ├── tetris/        Tetris
 ├── spaceshooter/  Space Shooter
@@ -263,7 +269,8 @@ picade/
 ```
 
 Each game is two files: the rules (no pygame, easy to test) and the drawing and menus
-(`*_ui.py`), which plug into the arcade in `main/main.py`. The Space Shooter rules have
+(`*_ui.py`), which plug into the arcade in `main/main.py` (their pause and game over
+menus share one piece of code there: `pause_menu` / `over_menu`). The Space Shooter rules have
 tests: `python -m unittest spaceshooter/test_shooter.py` (no pygame needed).
 
 ---

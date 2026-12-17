@@ -1,16 +1,24 @@
-# every Pi (and this PC) keeps its own scores and settings - never on GitHub
+# Every Pi (and this PC) keeps its own scores and settings - never on GitHub.
+# (They live in main/. Never add them to git: the Pis update with
+#  "git reset --hard", and a tracked file there would wipe a Pi's own copy.)
 highscores*.json
 config.json
 *.tmp
-game.log
 
-# junk
+# logs (run.sh writes game.log and update.log next to itself)
+*.log
+
+# Python
 __pycache__/
 *.pyc
+
+# editors and operating systems
 .idea/
+.vscode/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
 
 # Claude Code: personal settings stay on this PC
 .claude/settings.local.json
-
-# Pi logs
-update.log

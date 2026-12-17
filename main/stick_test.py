@@ -16,7 +16,7 @@ import time
 
 import pygame
 
-from main import KEYMAP, Input, load_config
+from arcade_core import KEYMAP, Input, load_config
 
 pygame.init()
 screen = pygame.display.set_mode((800, 600))

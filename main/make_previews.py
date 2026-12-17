@@ -52,9 +52,7 @@ class NoWifi:
 def quiet_arcade():
     """The arcade, but with its scoreboards in a temp folder and no network."""
     tmp = tempfile.mkdtemp()
-    arcade.BASE_DIR = tmp
-    for name in ("SCORES_PATH", "SCORES_SHOOTER_PATH", "SCORES_PULSAR_PATH", "SCORES_TOSS_PATH"):
-        setattr(arcade, name, os.path.join(tmp, os.path.basename(getattr(arcade, name))))
+    arcade.BASE_DIR = tmp                               # all highscores*.json go here
     load = arcade.load_config
 
     def config():

@@ -85,7 +85,7 @@ class MoreGamesUI:
         self.sg_last_mode = {}          # key -> the mode last played (for PLAY AGAIN)
         for g in self.sg_games:
             for key in [g["key"]] + [self.sg_mode_key(g, m) for m in g["modes"][1:]]:
-                self.mode_boards[key] = scores_cls(
+                self.boards[key] = scores_cls(
                     os.path.join(base_dir, "highscores_%s.json" % key))
         print("More games found:", len(self.sg_games))
 
@@ -187,30 +187,12 @@ class MoreGamesUI:
         self.sg_presses = presses
 
     def handle_sg_pause(self, presses):
-        r = self.menus["sg_pause"].handle(presses)
-        if not r:
-            return
-        kind, idx = r
-        if kind == "back" or (kind == "ok" and idx == 0):
-            self.set_state("sg_play")
-        elif kind == "ok" and idx == 1:
-            self.start_more_game(self.sg_cur)
-        elif kind == "ok" and idx == 2:
-            self.show_scores("sg_pause", game=self.sg_board_key())
-        elif kind == "ok" and idx == 3:
-            self.set_state(self.sg_home, reset=False)
+        self.pause_menu(presses, "sg_pause", "sg_play", lambda: self.start_more_game(self.sg_cur),
+                        self.sg_board_key(), self.sg_home, reset=False)
 
     def handle_sg_over(self, presses):
-        r = self.menus["sg_over"].handle(presses)
-        if not r:
-            return
-        kind, idx = r
-        if kind == "ok" and idx == 0:
-            self.start_more_game(self.sg_cur)
-        elif kind == "ok" and idx == 1:
-            self.show_scores("sg_over", game=self.sg_board_key())
-        elif kind == "back" or (kind == "ok" and idx == 2):
-            self.set_state(self.sg_home, reset=False)
+        self.over_menu(presses, "sg_over", lambda: self.start_more_game(self.sg_cur),
+                       self.sg_board_key(), self.sg_home, reset=False)
 
     def handle_sg_error(self, presses):
         if "button1" in presses or "button2" in presses:
