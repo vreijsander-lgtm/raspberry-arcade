@@ -45,8 +45,9 @@ GAP_BACK = 1.5             # ... GPIO edge (nothing sticks out there)
 HEADROOM = 19.0            # inside height above the board (the USB stack is 16)
 CLEAR = 0.6                # extra room around every plug in its opening
 
-STANDOFF_H, STANDOFF_D = 5.0, 6.0   # the 4 Pi standoffs
+STANDOFF_H, STANDOFF_D = 9.0, 6.5   # the 4 Pi standoffs (tall, so the Pi sits well clear of the floor)
 PI_SCREW = 2.7             # their holes: M2.5 self-tapping (or M2.5 bolt + nut from below)
+LEAD_IN = 0.8              # funnel at the top of every screw hole, so a screw finds it and starts straight
 TOWER_R = 5.5              # the corner towers (octagons), where the lid screws go
 CASE_SCREW = 2.6           # pilot hole in the towers for M3 self-tapping screws
 CASE_SCREW_CLEAR = 3.4     # hole in the lid
@@ -150,6 +151,12 @@ def slot2d(x0, y0, x1, y1, w):
     return CrossSection.batch_hull([circle(x0, y0, w / 2), circle(x1, y1, w / 2)])
 
 
+def cone(cx, cy, z0, r0, r1, h=None):
+    """Truncated cone from radius r0 at z0 to r1 at z0 + h (default: just past the top)."""
+    h = h if h is not None else abs(r1 - r0) + 0.02
+    return Manifold.cylinder(h, r0, r1, SEG).translate((cx, cy, z0))
+
+
 def prism(cs, z0, z1):
     return cs.extrude(z1 - z0).translate((0, 0, z0))
 
@@ -228,6 +235,9 @@ def base():
     # Pi standoffs
     for hx, hy in PI_HOLES:
         solid.append(prism(circle(hx, hy, STANDOFF_D / 2), FLOOR - 0.01, Z_PCB_BOTTOM))
+        # wider foot, so the tall standoff doesn't snap off
+        solid.append(stepped(lambda d, hx=hx, hy=hy: circle(hx, hy, STANDOFF_D / 2 + d),
+                             FLOOR - 0.01, FLOOR + 2.0, 1.5, 0.0))
     # armour plate with rivets on the front wall, right of the ports
     solid.append(wall_box("front", 61.0, 85.0, Z_PCB + 3.5, H - 4.0, 0.8, 0.1))
     for u in (63.5, 82.5):
@@ -236,19 +246,22 @@ def base():
     # armour plates on the back wall, either side of the vents
     solid.append(wall_box("back", -1.0, 9.5, Z_PCB - 2.0, H - 3.0, 0.8, 0.1))
     solid.append(wall_box("back", 63.0, 86.5, Z_PCB - 2.0, H - 3.0, 0.8, 0.1))
-    # greeble blocks on the back armour (a "power coupling")
-    for i, z in enumerate((Z_PCB + 2.0, Z_PCB + 6.0, Z_PCB + 10.0)):
-        solid.append(wall_box("back", 66.0 + 2 * i, 76.0 - 2 * i, z, z + 2.4, 1.6, 0.1))
-    solid.append(cyl_along("y", 82.0, Z_PCB + 7.0, 2.0, Y_OUT1, Y_OUT1 + 2.0))
+    # flat greeble ribs on the back armour (no round knob: the Pi 4B has no power button)
+    for z in (Z_PCB + 2.0, Z_PCB + 6.0, Z_PCB + 10.0):
+        solid.append(wall_box("back", 66.0, 84.0, z, z + 1.2, 0.8, 0.1))
     m = union(solid)
 
     cuts = [prism(inside, FLOOR, H + 1.0)]
     # holes for the Pi screws, through standoff and floor
     for hx, hy in PI_HOLES:
         cuts.append(prism(circle(hx, hy, PI_SCREW / 2), -1.0, Z_PCB_BOTTOM + 1.0))
+        cuts.append(cone(hx, hy, Z_PCB_BOTTOM - LEAD_IN, PI_SCREW / 2, PI_SCREW / 2 + LEAD_IN + 0.02))
+        # same funnel underneath, for a bolt pushed up from below
+        cuts.append(cone(hx, hy, -0.02, PI_SCREW / 2 + LEAD_IN + 0.02, PI_SCREW / 2, LEAD_IN + 0.02))
     # pilot holes for the lid screws in the towers
     for tx, ty in TOWERS:
         cuts.append(prism(circle(tx, ty, CASE_SCREW / 2), H - TOWER_HOLE_DEPTH, H + 1.0))
+        cuts.append(cone(tx, ty, H - LEAD_IN, CASE_SCREW / 2, CASE_SCREW / 2 + LEAD_IN + 0.02))
     # port openings, each in a 0.8 mm deep bezel
     for side, _name, u0, u1, z0, z1, r in OPENINGS:
         cuts.append(wall_cut(side, u0, u1, Z_PCB + z0, Z_PCB + z1, r))

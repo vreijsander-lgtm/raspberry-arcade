@@ -9,11 +9,11 @@ design, with no logos, lettering or copies of any film's ship or droid.
 
 | File | What it is |
 |------|------------|
-| [host_case_base.stl](host_case_base.stl) | the hull: the Pi screws onto 4 standoffs inside |
+| [host_case_base.stl](host_case_base.stl) | the hull: the Pi screws onto 4 standoffs (9 mm tall) inside |
 | [host_case_lid.stl](host_case_lid.stl) | the top deck: screws onto the 4 corner towers |
 | [make_host_case.py](make_host_case.py) | the source: every size is a setting at the top; it checks the fit and writes the STLs |
 
-Outside size: **about 107 x 76 x 32 mm** with the towers and lid (the hull itself is
+Outside size: **about 107 x 76 x 35 mm** with the towers and lid (the hull itself is
 96.8 x 65.3 mm).
 
 ## Every port can be reached
@@ -47,7 +47,9 @@ and HDMI cables hang down.
 ## What you need
 
 - 4 x **M2.5 screws, 6 mm** (self-tapping, like the ones for the cabinet's Pi), or M2.5 bolts
-  from underneath with nuts on top. The standoff holes go right through the floor.
+  from underneath with nuts on top. The standoff holes go right through the floor and
+  have a small funnel at both ends, so a screw finds the hole and starts straight. The
+  corner-tower holes for the lid have the same funnel.
 - 4 x **M3 screws, 8-10 mm**, self-tapping, for the lid. They go into the corner towers.
 - Optional: a 30 x 30 x 7 mm 5 V fan + 4 screws (the ones that come with the fan), a small
   heatsink for the processor.
