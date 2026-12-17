@@ -704,6 +704,33 @@ class PulsarVersus(Pulsar):
         return 0 if self.points > self.cpu_points else 1
 
     # -- network
+    # The host sends a snapshot every frame, but over Wi-Fi they arrive a bit
+    # bumpy. So between two snapshots the player's Pi keeps the balls moving
+    # (and moves its own paddle the moment you push the stick): predict().
+    # A new snapshot does not jump the ball back: the difference is worked
+    # off over a few frames ("ex" / "ey").
+    def predict(self, dt_ms, held=()):
+        dt = dt_ms / 1000.0
+        me = self.me
+        if me is not None and self.phase in ("serve", "play") and self.freeze_t[me] <= 0:
+            if me == 0:
+                self.px, self.pvx = self._move_paddle(self.px, self.pvx, "left" in held,
+                                                      "right" in held, dt, self.pad_w())
+            else:                             # (player 2: left / right swapped, like the host)
+                self.cx, self.cvx = self._move_paddle(self.cx, self.cvx, "right" in held,
+                                                      "left" in held, dt, self.top_w())
+        if self.phase != "play":
+            return
+        fix = min(1.0, dt * 18)
+        for b in self.balls:
+            ex, ey = b.get("ex", 0.0) * fix, b.get("ey", 0.0) * fix
+            b["ex"], b["ey"] = b.get("ex", 0.0) - ex, b.get("ey", 0.0) - ey
+            b["x"] += b["vx"] * dt + ex
+            b["y"] = min(BOTTOM, max(TOP, b["y"] + b["vy"] * dt + ey))
+            if b["x"] < LEFT + BALL_R or b["x"] > RIGHT - BALL_R:     # side walls
+                b["x"] = min(RIGHT - BALL_R, max(LEFT + BALL_R, b["x"]))
+                b["vx"] = -b["vx"]
+
     def snapshot(self):
         return {
             "ph": self.phase, "pt": round(self.phase_t, 3), "rt": round(self.rally_t, 2),
@@ -731,10 +758,15 @@ class PulsarVersus(Pulsar):
             old = self.balls
             balls = []
             for i, d in enumerate(snap["b"][:3]):
-                trail = old[i]["trail"] if i < len(old) else []
-                trail = (trail + [(float(d[0]), float(d[1]))])[-8:]
-                balls.append({"x": float(d[0]), "y": float(d[1]), "vx": float(d[2]),
-                              "vy": float(d[3]), "smash": bool(d[4]), "boost": 1.0, "trail": trail})
+                x, y = float(d[0]), float(d[1])
+                b = {"x": x, "y": y, "vx": float(d[2]), "vy": float(d[3]),
+                     "smash": bool(d[4]), "boost": 1.0, "trail": [], "ex": 0.0, "ey": 0.0}
+                if i < len(old) and abs(old[i]["x"] - x) + abs(old[i]["y"] - y) < 90:
+                    # stay where the ball is drawn now and glide to the host's spot
+                    b["x"], b["y"] = old[i]["x"], old[i]["y"]
+                    b["ex"], b["ey"] = x - old[i]["x"], y - old[i]["y"]
+                    b["trail"] = (old[i]["trail"] + [(old[i]["x"], old[i]["y"])])[-8:]
+                balls.append(b)
             effects = [[str(k), float(x), float(y), float(a), float(m)]
                        for k, x, y, a, m in snap.get("fx", [])[:12]]
             popups = [[str(t)[:12], float(x), float(y), float(a)]
@@ -757,8 +789,19 @@ class PulsarVersus(Pulsar):
         if len(auto) == 2:
             self.auto_smash = auto
         self.phase = phase
+        mine = (self.px, self.cx)[self.me] if self.me in (0, 1) else None
         (self.phase_t, self.rally_t, self.px, self.cx, s1, s2,
          self.points, self.cpu_points) = vals
+        if mine is not None:
+            # your own paddle: keep the one that moved at once with your stick,
+            # unless it is clearly off (then the host's spot wins)
+            host = (self.px, self.cx)[self.me]
+            if abs(mine - host) < 45:
+                mine += (host - mine) * 0.08
+                if self.me == 0:
+                    self.px = mine
+                else:
+                    self.cx = mine
         self.smash_t = SMASH_WINDOW if s1 else 0.0
         self.smash2_t = SMASH_WINDOW if s2 else 0.0
         self.balls, self.effects, self.popups, self.flash = balls, effects, popups, flash

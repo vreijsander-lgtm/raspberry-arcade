@@ -11,8 +11,13 @@ import multiplayer as mp
 import shooter as sh
 from arcade_games import GAME_MENUS, GAME_MODES, GAME_TITLES, HOST_GAMES, HOST_MODE, MP_MODES, MP_NOTES
 from common import W, H, WHITE, GREY, GOLD, RED, GREEN
+from title_ui import HUD_LABEL, MEDALS, NEON_CYAN, NEON_PINK, PANEL_FILL, _mix
 from shooter import Shooter
 from tetris import Tetris, BOARD_X, BOARD_Y, CELL, COLORS, COLS, MAX_START_LEVEL, ROWS
+
+# every player's colour in the lobbies (the 1st player is blue, the 2nd gold, ...)
+PLAYER_COLS = [(90, 185, 255), (255, 175, 50), (120, 230, 140), (255, 110, 170),
+               (180, 140, 255), (255, 120, 90), (100, 230, 230), (240, 230, 120)]
 
 
 class MultiplayerUI:
@@ -91,15 +96,6 @@ class MultiplayerUI:
     def mode_text(self, game, mode):
         desc = dict(GAME_MODES.get(game, [])).get(mode, "")
         return MP_NOTES.get((game, mode), desc)
-
-    def draw_lobby_mode(self, mode, y, can_change):
-        cx = W // 2
-        if can_change:
-            self.text("MODE  <  %s  >" % mode, self.font_med, GOLD, (cx, y), "center")
-        else:
-            self.text("MODE:  %s" % mode, self.font_med, GOLD, (cx, y), "center")
-        self.text(self.mode_text(self.mp_game, mode), self.font_tiny, (200, 190, 240),
-                  (cx, y + 28), "center")
 
     def stop_hosting(self):
         if self.host:
@@ -337,15 +333,17 @@ class MultiplayerUI:
 
 
     def update_mp_play(self, dt):
-        if self.mp_coop:
+        if self.mp_coop or self.mp_game == "pulsar":
+            # the host runs the game: send our buttons, and keep the picture
+            # moving smoothly between the host's snapshots
             self.send_mp_buttons()
-            self.game.scroll_stars(dt / 1000.0)
+            held = set() if self.mp_menu_open else self.input.held
+            self.game.predict(dt, held)
+            if self.mp_coop:
+                self.game.scroll_stars(dt / 1000.0)
             return
         if self.mp_game == "shooter":
             self.update_shooter_mp(dt)
-            return
-        if self.mp_game == "pulsar":
-            self.send_mp_buttons()
             return
         g = self.game
         c = self.client
@@ -360,7 +358,7 @@ class MultiplayerUI:
             if not self.mp_sent_dead:
                 self.mp_sent_dead = True
                 c.send_dead(g.snapshot(), g.score, g.lines, g.level)
-        elif now - self.last_state_send >= 0.1:
+        elif now - self.last_state_send >= 0.05:          # 20 times a second
             self.last_state_send = now
             c.send_state(g.snapshot(), g.score, g.lines, g.level)
 
@@ -392,14 +390,303 @@ class MultiplayerUI:
                 r, c = divmod(i, COLS)
                 self.screen.blit(self.sprite(COLORS[ch], cell), (x + c * cell, y + r * cell))
 
-    # -- multiplayer screens
+    # ------------------------------------------------------------------
+    # Drawing: the parts every multiplayer screen uses
+    # ------------------------------------------------------------------
+    def mp_title(self, text, y=78, glow=NEON_PINK, size=64):
+        img = self.neon_title(text, glow, size)
+        self.screen.blit(img, img.get_rect(center=(W // 2, y)))
+
+    def mp_hint(self, text, y=H - 22):
+        self.text(text, self.font_tiny, (200, 190, 240), (W // 2, y), "center")
+
+    def mp_prompt(self, text, y, color=GREEN):
+        """A pulsing pill: what to press now (B2: START GAME, ...)."""
+        t = time.monotonic()
+        img = self.font_med.render(text, True, color)
+        box = img.get_rect(center=(W // 2, y)).inflate(48, 22)
+        pulse = 0.5 + 0.5 * math.sin(t * 4)
+        for grow, shade in ((16, 0.18), (8, 0.36)):
+            pygame.draw.rect(self.screen, _mix(PANEL_FILL, color, shade * pulse),
+                             box.inflate(grow, grow), 3, border_radius=box.h // 2 + grow // 2)
+        self.draw_glass(box, box.h // 2, color)
+        self.screen.blit(img, img.get_rect(center=box.center))
+
+    def mp_wait(self, text, y, color=(190, 180, 230)):
+        """Waiting text with dots that walk."""
+        dots = "." * (int(time.monotonic() * 2.5) % 4)
+        img = self.font_small.render(text + dots, True, color)
+        self.screen.blit(img, img.get_rect(midleft=(W // 2 - self.font_small.size(text)[0] // 2, y)))
+
+    def mp_info(self, rows, y):
+        """A glass panel with label / value rows (host name, IP, ...)."""
+        box = pygame.Rect(40, y, W - 80, 16 + 30 * len(rows))
+        self.draw_glass(box, 14)
+        for i, (label, value) in enumerate(rows):
+            ry = y + 23 + i * 30
+            self.text(label, self.font_small, HUD_LABEL, (box.x + 20, ry), "midleft")
+            self.text(value, self.font_small, WHITE, (box.right - 20, ry), "midright")
+        return box.bottom
+
+    def draw_avatar(self, i, name, center, r=18):
+        """A round badge in the player's colour with their first letter."""
+        col = PLAYER_COLS[i % len(PLAYER_COLS)]
+        pygame.draw.circle(self.screen, _mix((0, 0, 0), col, 0.35), center, r + 3)
+        pygame.draw.circle(self.screen, col, center, r)
+        pygame.draw.circle(self.screen, _mix(col, WHITE, 0.55), center, r, 2)
+        letter = (name.strip() or "?")[0]
+        self.text(letter, self.font_med, (20, 16, 40), (center[0], center[1] + 1), "center")
+
+    def draw_player_card(self, i, name, y, me=False, right="", right_col=GOLD):
+        rect = pygame.Rect(40, y, W - 80, 50)
+        self.draw_glass(rect, 14, None if me else (55, 45, 100))
+        if me:
+            self.draw_neon_frame(rect, 2, 14)
+        self.draw_avatar(i, name, (rect.x + 32, rect.centery))
+        font = self.font_med if self.font_med.size(name)[0] < 260 else self.font_small
+        self.text(name, font, GOLD if me else WHITE, (rect.x + 64, rect.centery), "midleft")
+        if me:
+            tag = self.font_tiny.render("YOU", True, (20, 16, 40))
+            pill = tag.get_rect(midleft=(rect.x + 72 + font.size(name)[0], rect.centery))
+            pygame.draw.rect(self.screen, NEON_CYAN, pill.inflate(12, 6), border_radius=8)
+            self.screen.blit(tag, pill)
+        if right:
+            self.text(right, self.font_med, right_col, (rect.right - 18, rect.centery), "midright")
+        else:                                   # a "connected" light
+            t = time.monotonic()
+            glow = 0.55 + 0.45 * math.sin(t * 3 + i)
+            pygame.draw.circle(self.screen, _mix(PANEL_FILL, GREEN, glow),
+                               (rect.right - 26, rect.centery), 7)
+
+    def draw_empty_slot(self, y):
+        rect = pygame.Rect(40, y, W - 80, 50)
+        t = time.monotonic()
+        col = _mix((40, 40, 80), (90, 90, 150), 0.5 + 0.5 * math.sin(t * 2 + y))
+        for x in range(rect.x + 8, rect.right - 8, 18):         # dashed outline
+            pygame.draw.line(self.screen, col, (x, rect.y), (x + 9, rect.y), 2)
+            pygame.draw.line(self.screen, col, (x, rect.bottom), (x + 9, rect.bottom), 2)
+        self.text("FREE SPOT", self.font_small, col, rect.center, "center")
+
+    def draw_roster(self, names, y0, slots=0):
+        """The players in the lobby as cards (+ free spots up to `slots`)."""
+        step = 58
+        for i, (name, is_me) in enumerate(names):
+            self.draw_player_card(i, name, y0 + i * step, is_me)
+        for i in range(len(names), max(slots, 1 if not names else 0)):
+            self.draw_empty_slot(y0 + i * step)
+        return y0 + max(len(names), slots, 1) * step
+
+    def draw_lobby_mode(self, mode, y, can_change):
+        """The game mode in a glass panel (with < > when you can change it)."""
+        cx = W // 2
+        box = pygame.Rect(40, y - 26, W - 80, 74)
+        self.draw_glass(box, 14, (75, 60, 130))
+        self.text("MODE", self.font_tiny, HUD_LABEL, (box.x + 18, box.y + 12), "midleft")
+        self.text(mode, self.font_med, GOLD, (cx, y), "center")
+        if can_change:
+            nudge = int(3 * math.sin(time.monotonic() * 5))
+            w = self.font_med.size(mode)[0] // 2 + 26 + nudge
+            for side in (-1, 1):
+                x = cx + side * w
+                pygame.draw.polygon(self.screen, GOLD, [(x + side * 8, y), (x - side * 6, y - 10),
+                                                        (x - side * 6, y + 10)])
+        self.text(self.mode_text(self.mp_game, mode), self.font_tiny, (200, 190, 240),
+                  (cx, y + 30), "center")
+
+    # ------------------------------------------------------------------
+    # Drawing: the screens
+    # ------------------------------------------------------------------
     def draw_mp(self):
-        self.draw_menu(self.menus["mp"], "MULTIPLAYER",
-                       lines=[GAME_TITLES.get(self.mp_game, "TETRIS"),
-                              "PLAY WITH OTHER PIS ON THIS NETWORK",
-                              "PLAY WITHOUT HOST = THIS PI HOSTS AND PLAYS",
-                              "JOIN = JOIN A GAME (OR THE ARCADE HOST)"],
-                       top=400)
+        t = time.monotonic()
+        self.mp_title("MULTIPLAYER", 82)
+        self.text(GAME_TITLES.get(self.mp_game, "TETRIS"), self.font_med, NEON_CYAN,
+                  (W // 2, 148), "center")
+        box = pygame.Rect(40, 182, W - 80, 150)
+        self.draw_glass(box, 16)
+        rows = (("PLAY WITHOUT HOST", "THIS PI HOSTS AND PLAYS"),
+                ("JOIN A GAME", "PLAY IN SOMEONE ELSE'S GAME"),
+                ("", "OR IN THE ARCADE HOST'S GAME"))
+        for i, (a, b) in enumerate(rows):
+            y = box.y + 30 + i * 42
+            if a:
+                self.text(a, self.font_small, GOLD, (box.x + 20, y), "midleft")
+            self.text(b, self.font_tiny, (200, 190, 240), (box.right - 20, y), "midright")
+        for i in range(3):                       # little "network" pulses between Pis
+            p = (t * 0.8 + i / 3.0) % 1.0
+            x = int(box.x + 20 + p * (box.w - 40))
+            pygame.draw.circle(self.screen, _mix(PANEL_FILL, NEON_CYAN, 1 - abs(p - 0.5) * 2),
+                               (x, box.bottom - 6), 3)
+        self.draw_menu(self.menus["mp"], top=420)
+
+    def draw_host_lobby(self):
+        h = self.host
+        cx = W // 2
+        self.mp_title("HOSTING", 70)
+        self.text(GAME_TITLES.get(h.game, "TETRIS"), self.font_med, NEON_CYAN, (cx, 128),
+                  "center")
+        y = self.mp_info([("NAME", h.name), ("IP", h.ip)], 152) + 14
+        self.text("PLAYERS  %d / %d" % (len(h.players), h.max_players), self.font_small, GOLD,
+                  (cx, y + 10), "center")
+        need = h.needed_players() or 2
+        names = [(p["name"], False) for p in h.players.values()]
+        self.draw_roster(names, y + 32, min(h.max_players, max(need, len(names) + 1)))
+        self.draw_lobby_mode(h.game_mode, 712, True)
+        if h.game == "tetris":
+            self.text("START LEVEL  (UP / DOWN)  %d" % self.mp_level, self.font_small, WHITE,
+                      (cx, 790), "center")
+        need = h.needed_players()
+        if need and len(h.players) > need:
+            self.text("%s IS FOR EXACTLY %d PLAYERS" % (h.game_mode if h.is_coop() else "PULSAR",
+                                                        need),
+                      self.font_med, RED, (cx, 836), "center")
+        elif need and len(h.players) == 1:
+            self.mp_wait("WAITING FOR A 2ND PLAYER", 836)
+        elif h.players:
+            self.mp_prompt("B2: START GAME", 836)
+        else:
+            self.mp_wait("WAITING FOR PLAYERS", 836)
+        self.mp_hint("B1: STOP HOSTING")
+
+    def draw_client_lobby(self):
+        c = self.client
+        cx = W // 2
+        own = self.mp_self and self.host
+        if own:
+            self.mp_title("YOUR GAME", 70, (80, 230, 120))
+            y = self.mp_info([("GAME", GAME_TITLES.get(self.mp_game, "TETRIS")),
+                              ("OTHERS JOIN", "JOIN A GAME > " + self.host.name)], 112)
+        else:
+            self.mp_title("CONNECTED", 70, (80, 230, 120))
+            y = self.mp_info([("GAME", GAME_TITLES.get(self.mp_game, "TETRIS")),
+                              ("HOST", c.host_name or "?")], 112)
+        self.text("PLAYERS", self.font_small, GOLD, (cx, y + 24), "center")
+        names = [(p.get("name", "?"), p.get("cid") == c.cid) for p in c.roster]
+        self.draw_roster(names, y + 46, max(2, len(names)))
+        if own:
+            self.draw_lobby_mode(self.host.game_mode, 712, True)
+            if self.mp_game == "tetris":
+                self.text("START LEVEL  (UP / DOWN)  %d" % self.mp_level, self.font_small, WHITE,
+                          (cx, 790), "center")
+            if len(self.host.players) >= 2:
+                self.mp_prompt("B2: START GAME", 836)
+            else:
+                self.mp_wait("WAITING FOR OTHER PLAYERS", 836)
+        else:
+            self.draw_lobby_mode(c.game_mode, 712, False)
+            self.mp_wait("WAITING FOR THE HOST TO START", 800)
+        self.mp_hint("B1: LEAVE")
+
+    def draw_join(self):
+        cx = W // 2
+        t = time.monotonic()
+        self.mp_title("JOIN " + GAME_TITLES.get(self.mp_game, "TETRIS").split()[-1], 80)
+        if self.finder and self.finder.error:
+            self.text("CANNOT LISTEN: %s" % self.finder.error[:30], self.font_small,
+                      RED, (cx, 170), "center")
+        elif not self.join_hosts:
+            # a radar that sweeps around while it looks for games
+            centre, r = (cx, 205), 52
+            pygame.draw.circle(self.screen, (10, 30, 40), centre, r)
+            for k in (1, 2, 3):
+                pygame.draw.circle(self.screen, (30, 90, 110), centre, r * k // 3, 1)
+            for k in range(14):
+                a = t * 3 - k * 0.07
+                col = _mix((10, 30, 40), (90, 255, 200), (1 - k / 14.0) ** 2)
+                pygame.draw.line(self.screen, col, centre,
+                                 (centre[0] + r * math.cos(a), centre[1] + r * math.sin(a)), 3)
+            pygame.draw.circle(self.screen, (90, 255, 200), centre, r, 2)
+            self.mp_wait("SEARCHING FOR GAMES", 280, GOLD)
+            self.text("(THE HOST MUST BE IN ITS LOBBY)", self.font_tiny, GREY,
+                      (cx, 306), "center")
+        else:
+            self.text("GAMES FOUND: %d" % len(self.join_hosts), self.font_small, GOLD,
+                      (cx, 180), "center")
+        self.draw_menu(self.menus["join"], top=370 if not self.join_hosts else 260)
+
+    def draw_connecting(self):
+        cx, cy = W // 2, 400
+        t = time.monotonic()
+        for k in range(8):                       # dots running round in a ring
+            a = t * 4 + k * math.pi / 4
+            s = 3 + int(5 * ((math.sin(t * 4 - k * 0.8) + 1) / 2))
+            pygame.draw.circle(self.screen, _mix(NEON_CYAN, NEON_PINK, k / 7.0),
+                               (int(cx + 46 * math.cos(a)), int(cy + 46 * math.sin(a))), s)
+        self.mp_title("CONNECTING", 500, size=52)
+        self.mp_hint("B1: CANCEL")
+
+    def draw_mp_countdown(self):
+        if self.mp_coop:
+            self.draw_shooter_world(self.game)
+            return
+        if self.mp_game == "pulsar":
+            self.draw_pulsar_world(self.game)
+            return
+        if self.mp_game == "shooter":
+            self.draw_shooter_world(self.game, ("ALIVE", self.alive_text()))
+        else:
+            self.draw_play(("ALIVE", self.alive_text()))
+        self.screen.blit(self.overlay, (0, 0))
+        remaining = self.countdown - self.state_age / 1000.0
+        n = max(1, int(math.ceil(remaining)))
+        p = 1.0 - (remaining - (n - 1))             # 0 -> 1 during each second
+        cx, cy = W // 2, H // 2
+        ring = int(70 + 90 * p)                      # a ring that flies outwards
+        col = _mix(NEON_CYAN, PANEL_FILL, p)
+        pygame.draw.circle(self.screen, col, (cx, cy), ring, max(1, int(8 * (1 - p))))
+        size = int(150 - 40 * min(1.0, p * 2.5))     # the number lands big, then settles
+        img = self.neon_title(str(n), NEON_PINK, max(60, size // 6 * 6))
+        self.screen.blit(img, img.get_rect(center=(cx, cy)))
+        self.mp_title("GET READY!", cy - 170, (255, 170, 40), 56)
+
+    def draw_ranking(self, ranking, me, coop=False):
+        if coop:
+            self.draw_coop_results(ranking, me)          # CO-OP: one team, one score
+            return
+        cx = W // 2
+        t = time.monotonic()
+        self.mp_title("ROUND OVER", 70, (255, 170, 40))
+        if ranking:                                       # the winner, big
+            win = str(ranking[0].get("name", "?"))
+            self.draw_sparkles(t, 250)
+            crown_y = 132 + int(4 * math.sin(t * 3))
+            pts = [(cx - 30, crown_y + 22), (cx - 30, crown_y), (cx - 15, crown_y + 12),
+                   (cx, crown_y - 6), (cx + 15, crown_y + 12), (cx + 30, crown_y),
+                   (cx + 30, crown_y + 22)]
+            pygame.draw.polygon(self.screen, MEDALS[0], pts)
+            pygame.draw.polygon(self.screen, WHITE, pts, 2)
+            img = self.neon_title(win, (255, 170, 40), 58, (255, 240, 200))
+            self.screen.blit(img, img.get_rect(center=(cx, 196)))
+            self.text("WINS!", self.font_med, GOLD, (cx, 246), "center")
+        for i, r in enumerate(ranking[:mp.MAX_PLAYERS]):
+            y = 290 + i * 62
+            mine = me is not None and r.get("cid") == me
+            rect = pygame.Rect(30, y, W - 60, 52)
+            self.draw_glass(rect, 14, None if mine else (55, 45, 100))
+            if mine:
+                self.draw_neon_frame(rect, 2, 14)
+            place = r.get("place", i + 1)
+            if i < 3:
+                pygame.draw.circle(self.screen, MEDALS[i], (rect.x + 30, rect.centery), 18)
+                pygame.draw.circle(self.screen, WHITE, (rect.x + 30, rect.centery), 18, 2)
+                self.text(str(place), self.font_small, (40, 20, 40),
+                          (rect.x + 30, rect.centery + 1), "center")
+            else:
+                self.text(str(place), self.font_med, (160, 150, 200),
+                          (rect.x + 30, rect.centery), "center")
+            col = MEDALS[i] if i < 3 else WHITE
+            self.text(str(r.get("name", "?")), self.font_med, col, (rect.x + 62, rect.centery),
+                      "midleft")
+            self.text(str(r.get("score", 0)), self.font_med, col,
+                      (rect.right - 18, rect.centery), "midright")
+
+    def draw_host_results(self):
+        self.draw_ranking(self.host.ranking, None, getattr(self.host.fight, "coop", False))
+        self.mp_hint("B1 / B2: BACK TO LOBBY")
+
+    def draw_mp_results(self):
+        me = self.client.cid if self.client else None
+        self.draw_ranking(self.mp_ranking, me, self.mp_coop)
+        self.mp_hint("B1 / B2: BACK TO LOBBY")
 
     def draw_host_pick(self):
         cx = W // 2
@@ -411,43 +698,6 @@ class MultiplayerUI:
         self.draw_menu(self.menus["host_pick"], top=280)
         self.text("NAME: %s     IP: %s" % (self.player_name, mp.local_ip()), self.font_tiny,
                   (160, 150, 205), (cx, H - 50), "center")
-
-    def draw_roster(self, names, y0, me=None):
-        cx = W // 2
-        if not names:
-            self.text("NOBODY YET...", self.font_med, GREY, (cx, y0 + 20), "center")
-        for i, (name, is_me) in enumerate(names):
-            label = name + ("  (YOU)" if is_me else "")
-            self.text("%d. %s" % (i + 1, label), self.font_med,
-                      GOLD if is_me else WHITE, (90, y0 + i * 48))
-
-    def draw_host_lobby(self):
-        h = self.host
-        cx = W // 2
-        self.text("HOSTING " + GAME_TITLES.get(h.game, "TETRIS").split()[-1],
-                  self.font_big, GOLD, (cx, 100), "center")
-        self.text("NAME: %s" % h.name, self.font_small, WHITE, (cx, 200), "center")
-        self.text("IP: %s" % h.ip, self.font_small, WHITE, (cx, 232), "center")
-        self.text("PLAYERS  (%d/%d)" % (len(h.players), h.max_players),
-                  self.font_med, GOLD, (cx, 300), "center")
-        names = [(p["name"], False) for p in h.players.values()]
-        self.draw_roster(names, 345)
-        self.draw_lobby_mode(h.game_mode, 728, True)
-        if h.game == "tetris":
-            self.text("START LEVEL  (UP / DOWN)  %d" % self.mp_level, self.font_small, WHITE,
-                      (cx, 796), "center")
-        need = h.needed_players()
-        if need and len(h.players) > need:
-            self.text("%s IS FOR EXACTLY %d PLAYERS" % (h.game_mode if h.is_coop() else "PULSAR",
-                                                        need),
-                      self.font_med, RED, (cx, 840), "center")
-        elif need and len(h.players) == 1:
-            self.text("WAITING FOR A 2ND PLAYER...", self.font_med, GREY, (cx, 840), "center")
-        elif h.players:
-            self.text("B2: START GAME", self.font_med, GREEN, (cx, 840), "center")
-        else:
-            self.text("WAITING FOR PLAYERS...", self.font_med, GREY, (cx, 840), "center")
-        self.text("B1: STOP HOSTING", self.font_small, GREY, (cx, H - 35), "center")
 
     def host_layout(self, n, uw=COLS, uh=ROWS, integer=True):
         """Best (scale, columns, rows) to fit n screens of uw x uh units.
@@ -480,9 +730,16 @@ class MultiplayerUI:
         players = list(h.players.values())
         alive = sum(1 for p in players if p["alive"])
         elapsed = int(max(0, now - h.t_go))
-        self.text("LIVE VIEW", self.font_big, GOLD, (cx, 38), "center")
-        self.text("%d OF %d ALIVE      %d:%02d" % (alive, len(players), elapsed // 60, elapsed % 60),
-                  self.font_small, WHITE, (cx, 85), "center")
+        bar = pygame.Rect(8, 6, W - 16, 100)
+        self.draw_glass(bar, 14)
+        img = self.neon_title("LIVE VIEW", NEON_PINK, 44)
+        self.screen.blit(img, img.get_rect(center=(cx, 40)))
+        if int(now * 2) % 2 == 0:                       # blinking "on air" light
+            pygame.draw.circle(self.screen, RED, (bar.x + 22, 40), 7)
+        self.text("%d / %d ALIVE" % (alive, len(players)), self.font_small, GREEN,
+                  (bar.x + 18, 82), "midleft")
+        self.text("%d:%02d" % (elapsed // 60, elapsed % 60), self.font_small, WHITE,
+                  (bar.right - 18, 82), "midright")
         shooter = h.game == "shooter"
         if shooter:
             scale, cols, rows = self.host_layout(len(players), sh.SW, sh.SH, False)
@@ -530,102 +787,6 @@ class MultiplayerUI:
         if self.host_menu_open:
             self.screen.blit(self.overlay, (0, 0))
             self.draw_menu(self.menus["host_pause"], "HOST MENU", top=330)
-
-    def draw_ranking(self, ranking, me, coop=False):
-        cx = W // 2
-        if coop:
-            self.draw_coop_results(ranking, me)          # CO-OP: one team, one score
-            return
-        self.text("ROUND OVER", self.font_big, GOLD, (cx, 100), "center")
-        for i, r in enumerate(ranking[:mp.MAX_PLAYERS]):
-            y = 190 + i * 62
-            mine = me is not None and r.get("cid") == me
-            col = GOLD if i == 0 else (GREEN if mine else WHITE)
-            self.text("%s." % r.get("place", i + 1), self.font_big, col, (60, y))
-            self.text(str(r.get("name", "?")) + ("  (YOU)" if mine else ""),
-                      self.font_med, col, (130, y + 8))
-            self.text(str(r.get("score", 0)), self.font_med, col, (490, y + 8), "topright")
-        if ranking:
-            self.text("WINNER: %s" % ranking[0].get("name", "?"), self.font_med, GOLD,
-                      (cx, 760), "center")
-
-    def draw_host_results(self):
-        self.draw_ranking(self.host.ranking, None, getattr(self.host.fight, "coop", False))
-        self.text("B1/B2: BACK TO LOBBY", self.font_small, GREY, (W // 2, H - 35), "center")
-
-    def draw_mp_results(self):
-        me = self.client.cid if self.client else None
-        self.draw_ranking(self.mp_ranking, me, self.mp_coop)
-        self.text("B1/B2: BACK TO LOBBY", self.font_small, GREY, (W // 2, H - 35), "center")
-
-    def draw_join(self):
-        cx = W // 2
-        self.text("JOIN " + GAME_TITLES.get(self.mp_game, "TETRIS").split()[-1],
-                  self.font_big, WHITE, (cx, 100), "center")
-        if self.finder and self.finder.error:
-            self.text("CANNOT LISTEN: %s" % self.finder.error[:30], self.font_small,
-                      RED, (cx, 170), "center")
-        elif not self.join_hosts:
-            dots = "." * (int(time.monotonic() * 2) % 4)
-            self.text("SEARCHING FOR GAMES" + dots, self.font_med, GOLD, (cx, 180), "center")
-            self.text("(THE HOST MUST BE IN ITS LOBBY)", self.font_small, GREY,
-                      (cx, 220), "center")
-        else:
-            self.text("GAMES FOUND:", self.font_small, GOLD, (cx, 180), "center")
-        self.draw_menu(self.menus["join"], top=290)
-
-    def draw_connecting(self):
-        cx = W // 2
-        dots = "." * (int(time.monotonic() * 2) % 4)
-        self.text("CONNECTING" + dots, self.font_big, GOLD, (cx, 400), "center")
-        self.text("B1: CANCEL", self.font_small, GREY, (cx, H - 35), "center")
-
-    def draw_client_lobby(self):
-        c = self.client
-        cx = W // 2
-        if self.mp_self and self.host:
-            self.text("YOUR GAME", self.font_big, GREEN, (cx, 100), "center")
-            self.text("OTHERS JOIN: MULTIPLAYER > JOIN A GAME > %s" % self.host.name,
-                      self.font_tiny, WHITE, (cx, 150), "center")
-        else:
-            self.text("CONNECTED", self.font_big, GREEN, (cx, 100), "center")
-            self.text("HOST: %s" % (c.host_name or "?"), self.font_small, WHITE,
-                      (cx, 150), "center")
-        self.text("PLAYERS", self.font_med, GOLD, (cx, 230), "center")
-        names = [(p.get("name", "?"), p.get("cid") == c.cid) for p in c.roster]
-        self.draw_roster(names, 275)
-        if self.mp_self and self.host:
-            self.draw_lobby_mode(self.host.game_mode, 700, True)
-            if self.mp_game == "tetris":
-                self.text("START LEVEL  (UP / DOWN)  %d" % self.mp_level, self.font_small, WHITE,
-                          (cx, 768), "center")
-            if len(self.host.players) >= 2:
-                self.text("B2: START GAME", self.font_med, GREEN, (cx, 820), "center")
-            else:
-                self.text("WAITING FOR OTHER PLAYERS...", self.font_small, WHITE,
-                          (cx, 820), "center")
-        else:
-            self.draw_lobby_mode(c.game_mode, 720, False)
-            self.text("WAITING FOR THE HOST TO START...", self.font_small, WHITE,
-                      (cx, 800), "center")
-        self.text("B1: LEAVE", self.font_small, GREY, (cx, H - 35), "center")
-
-    def draw_mp_countdown(self):
-        if self.mp_coop:
-            self.draw_shooter_world(self.game)
-            return
-        if self.mp_game == "pulsar":
-            self.draw_pulsar_world(self.game)
-            return
-        if self.mp_game == "shooter":
-            self.draw_shooter_world(self.game, ("ALIVE", self.alive_text()))
-        else:
-            self.draw_play(("ALIVE", self.alive_text()))
-        self.screen.blit(self.overlay, (0, 0))
-        remaining = self.countdown - self.state_age / 1000.0
-        self.text(str(max(1, int(math.ceil(remaining)))), self.font_huge, WHITE,
-                  (W // 2, H // 2), "center")
-        self.text("GET READY!", self.font_big, GOLD, (W // 2, H // 2 - 120), "center")
 
     def alive_text(self):
         roster = self.client.roster if self.client else []

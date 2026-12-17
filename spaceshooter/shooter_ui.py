@@ -134,7 +134,7 @@ class ShooterUI:
             if not self.mp_sent_dead:
                 self.mp_sent_dead = True
                 c.send_dead(g.snapshot(), g.score, g.kills, g.wave)
-        elif now - self.last_state_send >= 0.066:       # ~15 updates per second
+        elif now - self.last_state_send >= 0.033:       # ~30 updates per second
             self.last_state_send = now
             c.send_state(g.snapshot(), g.score, g.kills, g.wave)
 
@@ -181,17 +181,21 @@ class ShooterUI:
 
     def draw_coop_results(self, ranking, me):
         cx = W // 2
-        self.text("CO-OP OVER", self.font_big, GOLD, (cx, 100), "center")
+        img = self.neon_title("CO-OP OVER", (255, 170, 40), 64)
+        self.screen.blit(img, img.get_rect(center=(cx, 80)))
         score = ranking[0].get("score", 0) if ranking else 0
-        self.text("TEAM SCORE", self.font_med, WHITE, (cx, 200), "center")
-        self.text(str(score), self.font_huge, GOLD, (cx, 270), "center")
+        box = pygame.Rect(60, 140, W - 120, 160)
+        self.draw_glass(box, 18)
+        self.draw_neon_frame(box, 2, 18)
+        self.text("TEAM SCORE", self.font_small, (140, 170, 230), (cx, 168), "center")
+        self.text(str(score), self.font_huge, GOLD, (cx, 240), "center")
         for i, r in enumerate(ranking[:2]):
             mine = me is not None and r.get("cid") == me
-            self.text("P%d  %s%s" % (i + 1, r.get("name", "?"), "  (YOU)" if mine else ""),
-                      self.font_med, SHIP_COLORS[i], (cx, 380 + i * 52), "center")
+            self.draw_player_card(i, "P%d  %s" % (i + 1, r.get("name", "?")), 340 + i * 60,
+                                  mine)
         g = self.game
         if getattr(g, "coop", False):
-            self.text("KILLS %d    WAVE %d" % (g.kills, g.wave), self.font_small, GREY,
+            self.text("KILLS %d    WAVE %d" % (g.kills, g.wave), self.font_med, WHITE,
                       (cx, 500), "center")
         self.text("ONE SCORE FOR THE TEAM - P1 TYPES THE TEAM NAME", self.font_tiny,
                   (200, 190, 240), (cx, 560), "center")

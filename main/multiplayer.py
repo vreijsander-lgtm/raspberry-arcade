@@ -6,10 +6,10 @@ How it works
 * The HOST Pi is a spectator: it never plays. It broadcasts a small UDP
   "beacon" once per second so other Pis can find it, and it accepts TCP
   connections from the PLAYER Pis.
-* Players send their board to the host ~10 times per second, so the host can
-  show everybody's screen. When a player clears lines they tell the host, and
-  the host picks a random OTHER living player (never the host, never the
-  clearer) and sends them a garbage line with one hole at a random spot.
+* Players send their board to the host ~20 times per second (Space Shooter:
+  ~30), so the host can show everybody's screen. When a player clears lines
+  they tell the host, and the host picks a random OTHER living player (never
+  the host, never the clearer) and sends them a garbage line with one hole at a random spot.
 * Pulsar (paddle game): exactly two players. The HOST runs the match itself
   (pulsar.PulsarVersus): the players send their buttons ("in") the moment
   they change, the host sends a snapshot of the match ("fs") every frame and
@@ -17,7 +17,9 @@ How it works
   the two Pis is the host.
 * Space Shooter CO-OP: exactly two players in ONE game (shooter.ShooterCoop),
   with one shared score. It works like Pulsar: the host runs the game, the
-  players send their buttons and get a snapshot ("fs") ~40 times a second.
+  players send their buttons and get a snapshot ("fs") ~60 times a second.
+  Between snapshots the players' Pis keep the picture moving (predict()):
+  your own paddle / ship moves the moment you push the stick.
 * Game modes: the host picks one in its lobby (set_mode). It is in the
   roster ("gm") so the players see it before the start, and in the start
   message, so every Pi builds its round in that mode.
@@ -30,7 +32,6 @@ import re
 import socket
 import subprocess
 import threading
-import time
 import time
 import uuid
 
@@ -45,7 +46,7 @@ BOARD_LEN = COLS * ROWS
 GAME_KINDS = ("tetris", "shooter", "pulsar")
 SIM_GAMES = ("pulsar",)           # games the host runs itself
 COOP_MODE = "CO-OP"               # Space Shooter mode the host runs itself too
-SIM_SEND = {"pulsar": 0.0, "shooter": 1 / 40.0}   # seconds between snapshots
+SIM_SEND = {"pulsar": 0.0, "shooter": 1 / 60.0}   # seconds between snapshots
 FIGHT_ACTIONS = ("up", "down", "left", "right", "button2")
 ENEMY_KINDS = ("drone", "fighter", "tank")
 

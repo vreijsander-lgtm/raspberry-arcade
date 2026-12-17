@@ -1176,8 +1176,20 @@ class ShooterCoop(Shooter):
                    for x, y, a, m, col in self.effects[-40:]],
         }
 
+    def predict(self, dt_ms, held=()):
+        """Between two snapshots from the host: fly our own ship the moment
+        the stick moves (the host's snapshot is a few ms behind)."""
+        if self.me not in (0, 1) or self.ready > 0 or self.game_over:
+            return
+        ship = self.ships[self.me]
+        self._load(ship)
+        self._move_ship(dt_ms / 1000.0, "left" in held, "right" in held, "up" in held,
+                        "down" in held)
+        self._store(ship)
+
     def apply(self, snap):
         """Show the host's game (ignores anything broken)."""
+        mine = self.ships[self.me] if self.me in (0, 1) and len(self.ships) == 2 else None
         try:
             ships = []
             for x, y, inv, shield, cursed, wing_x in snap["sp"][:2]:
@@ -1219,6 +1231,11 @@ class ShooterCoop(Shooter):
         (self.ready, self.game_over, self.score, self.kills, self.lives, self.coins,
          self.elapsed, self.pick_lock, self.picks_left, self.picks_total,
          self.boss_wave, self.phoenix_used) = vals
+        if mine is not None:
+            host = ships[self.me]
+            if abs(mine["x"] - host["x"]) + abs(mine["y"] - host["y"]) < 60:
+                host["x"] = mine["x"] + (host["x"] - mine["x"]) * 0.08
+                host["y"] = mine["y"] + (host["y"] - mine["y"]) * 0.08
         self.ships = ships
         self.ups = dict(zip(UPGRADE_KINDS, ups))
         self.enemies, self.bullets, self.ebullets = enemies, bullets, ebullets
