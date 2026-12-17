@@ -19,6 +19,7 @@ Where things are (all in main/ unless said otherwise):
     mp_ui.py          the multiplayer screens (network: multiplayer.py)
     more_games_ui.py  the students' games from more_games/
     fx.py             glows and sparks used by the arcade's own games
+    side_art.py       the pictures beside the game on a wide monitor
     ../spaceshooter/shooter_ui.py, ../pulsar/pulsar_ui.py,
     ../startoss/toss_ui.py: the screens of those games
 """

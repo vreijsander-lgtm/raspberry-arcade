@@ -18,6 +18,7 @@ import time
 
 import pygame
 
+import fx
 from common import W, H, WHITE, GOLD
 from tetris import COLORS, ROTATIONS
 
@@ -47,6 +48,10 @@ MENU_W, MENU_H = 400, 56         # one neon button
 MENU_STEP = 70
 # behind a game's menu: a darker, blurry picture of the game itself
 # (main/previews/<menu>.png, made by main/make_previews.py)
+PREVIEW_DRIFT = 14                 # how far the menu's game picture drifts (pixels)
+# the colour of the lights rising in each game's menu
+MENU_ACCENT = {"main": (255, 90, 170), "sh_main": (80, 170, 255), "pu_main": (170, 110, 255),
+               "st_main": (255, 200, 80)}
 PREVIEW_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "previews")
 BUTTON_FILL = (16, 10, 40)
 BUTTON_EDGE = (70, 50, 130)
@@ -603,18 +608,25 @@ class TitleUI:
             shot = pygame.image.load(os.path.join(PREVIEW_DIR, which + ".png")).convert()
         except (pygame.error, FileNotFoundError):
             return None
-        big = pygame.transform.smoothscale(shot, (int(W * 1.08), int(H * 1.08)))
-        shot = big.subsurface(pygame.Rect((big.get_width() - W) // 2,
-                                          (big.get_height() - H) // 2, W, H)).copy()
+        # leave out the game's score bar at the top, and make it bigger than the
+        # screen so it can drift slowly (draw_game_menu)
+        top = 125
+        shot = shot.subsurface(pygame.Rect(0, top, W, H - top)).copy()
+        PW, PH = W + 2 * PREVIEW_DRIFT, H + 2 * PREVIEW_DRIFT
+        scale = max(PW / float(W), PH / float(H - top))
+        big = pygame.transform.smoothscale(shot, (int(W * scale) + 1, int((H - top) * scale) + 1))
+        shot = big.subsurface(pygame.Rect((big.get_width() - PW) // 2,
+                                          (big.get_height() - PH) // 2, PW, PH)).copy()
         shot = _blur(shot, 2)
-        for y in range(0, H, 4):
+        H_ = PH
+        for y in range(0, H_, 4):
             light = 0.34                                    # the whole picture darker
             if y < 300:
                 light *= 0.45 + 0.55 * y / 300.0            # darkest behind the logo
-            elif y > H - 190:
-                light *= 0.45 + 0.55 * (H - y) / 190.0      # and behind the help text
+            elif y > H_ - 190:
+                light *= 0.45 + 0.55 * (H_ - y) / 190.0    # and behind the help text
             c = int(255 * light)
-            shot.fill((c, c, min(255, int(c * 1.15))), (0, y, W, 4),
+            shot.fill((c, c, min(255, int(c * 1.15))), (0, y, PW, 4),
                       special_flags=pygame.BLEND_RGB_MULT)
         return shot
 
@@ -627,8 +639,10 @@ class TitleUI:
         t = time.monotonic()
         cx = W // 2
         preview = m.get("preview_" + which)
-        if preview is not None:
-            scr.blit(preview, (0, 0))                 # the game itself, dark and blurry
+        if preview is not None:                       # the game itself, dark and blurry,
+            d = PREVIEW_DRIFT                          # drifting slowly
+            scr.blit(preview, (int(-d + d * math.sin(t * 0.13)),
+                               int(-d + d * math.cos(t * 0.11))))
         else:
             scr.blit(m["bg"], (0, 0))
             for sx, sy, sp, br, size in a["stars"]:
@@ -648,7 +662,15 @@ class TitleUI:
         else:
             self.draw_space_fight(t)
 
+        # little lights rising slowly in the game's colour
+        accent = MENU_ACCENT.get(which, NEON_CYAN)
+        for i in range(16):
+            sp = 22 + (i * 37) % 30
+            y = H + 20 - (t * sp + i * 173) % (H + 40)
+            x = (i * 97 + 30 * math.sin(t * 0.7 + i)) % W
+            fx.glow(scr, x, y, 7 + i % 3 * 3, accent, 0.35 + 0.3 * math.sin(t * 2 + i))
         bob = int(4 * math.sin(t * 1.6))
+        fx.glow(scr, cx, 170 + bob, 150, accent, 0.25 + 0.08 * math.sin(t * 1.6))
         scr.blit(m["brand"], m["brand"].get_rect(center=(cx, 42)))
         logo = m["logo_" + which]
         if len(logo) == 1:
@@ -678,19 +700,57 @@ class TitleUI:
         scr = self.screen
         rect = pygame.Rect(0, 0, MENU_W, MENU_H)
         rect.center = (W // 2, y)
+        art = self._button_art()
         if sel:
             pulse = 0.6 + 0.4 * math.sin(t * 5)
-            for grow, shade in ((18, 0.16), (10, 0.32)):     # soft cyan glow around it
-                pygame.draw.rect(scr, _mix(BUTTON_FILL, NEON_CYAN, shade * pulse),
-                                 rect.inflate(grow, grow), 4, border_radius=22)
-        pygame.draw.rect(scr, BUTTON_FILL, rect, border_radius=16)
-        if sel:
-            pygame.draw.rect(scr, NEON_CYAN, rect, 3, border_radius=16)
-            ax = rect.x - 26 + int(4 * math.sin(t * 6))
-            pygame.draw.polygon(scr, GOLD, [(ax, y - 11), (ax + 14, y), (ax, y + 11)])
+            fx.bar_glow(scr, rect, NEON_CYAN, 16, 0.35 + 0.25 * pulse)    # soft light around it
+            scr.blit(art["on"], rect)
+            # a shine that sweeps over the button now and then
+            sweep = (t * 0.8) % 2.2
+            if sweep < 1.0:
+                scr.set_clip(rect.inflate(-6, -6))
+                sx = rect.x - 40 + sweep * (rect.w + 80)
+                for k in range(-2, 3):
+                    fx.glow(scr, sx + k * 9, y + k * 12, 26, (255, 255, 255), 0.22)
+                scr.set_clip(None)
+            pygame.draw.rect(scr, _mix(NEON_CYAN, WHITE, 0.3 * pulse), rect, 3, border_radius=16)
+            bob = int(4 * math.sin(t * 6))
+            for side in (-1, 1):                             # arrows on both sides
+                ax = rect.centerx + side * (rect.w // 2 + 22 + bob)
+                pts = [(ax - side * 7, y - 11), (ax + side * 7, y), (ax - side * 7, y + 11)]
+                fx.glow(scr, ax, y, 16, GOLD, 0.5)
+                pygame.draw.polygon(scr, GOLD, pts)
+            img = art["font"].render(label, True, (255, 255, 255))
+            fx.glow(scr, W // 2, y, 34, NEON_CYAN, 0.3)
         else:
-            pygame.draw.rect(scr, BUTTON_EDGE, rect, 2, border_radius=16)
-        self.text(label, self.font_med, WHITE if sel else (175, 170, 210), (W // 2, y), "center")
+            scr.blit(art["off"], rect)
+            img = art["font"].render(label, True, (175, 170, 210))
+        scr.blit(img, img.get_rect(center=(W // 2, y + 1)))
+
+    def _button_art(self):
+        """The two button pictures (made once): a glass bar that is lighter at
+        the top, with a thin shine line; the selected one glows blue-violet."""
+        art = self.__dict__.get("_button_art_cache")
+        if art:
+            return art
+        art = {"font": self.font_med}
+        for name, top, bottom, edge in (("off", (30, 22, 66), (12, 8, 32), BUTTON_EDGE),
+                                        ("on", (70, 50, 150), (24, 30, 90), None)):
+            s = pygame.Surface((MENU_W, MENU_H), pygame.SRCALPHA)
+            band = pygame.Surface((MENU_W, MENU_H), pygame.SRCALPHA)
+            for yy in range(MENU_H):
+                pygame.draw.line(band, _mix(top, bottom, yy / float(MENU_H)) + (235,),
+                                 (0, yy), (MENU_W, yy))
+            mask = pygame.Surface((MENU_W, MENU_H), pygame.SRCALPHA)
+            pygame.draw.rect(mask, (255, 255, 255, 255), mask.get_rect(), border_radius=16)
+            band.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+            s.blit(band, (0, 0))
+            pygame.draw.line(s, _mix(top, WHITE, 0.35) + (180,), (18, 4), (MENU_W - 18, 4), 2)
+            if edge:
+                pygame.draw.rect(s, edge, s.get_rect(), 2, border_radius=16)
+            art[name] = s
+        self.__dict__["_button_art_cache"] = art
+        return art
 
     def draw_falling_pieces(self, t):
         """Tetris menu: dim blocks slowly falling behind everything."""
@@ -804,29 +864,21 @@ class TitleUI:
     # ------------------------------------------------------------------
     # The black bars beside the game (wide fullscreen monitors)
     # ------------------------------------------------------------------
-    def _side_background(self, size):
-        dw, dh = size
-        bg = pygame.Surface(size).convert()
-        for y in range(dh):
-            pygame.draw.line(bg, _mix(SKY_TOP, SKY_BOTTOM, y / float(dh)), (0, y), (dw, y))
-        rng = random.Random(11)
-        for _ in range(int(dw * dh / 3500)):
-            x, y = rng.uniform(0, dw), rng.uniform(0, HORIZON)
-            b = rng.randint(90, 230)
-            pygame.draw.rect(bg, (b, b, min(255, b + 20)), (int(x), int(y), rng.choice((1, 1, 2)), 2))
-        # static neon grid, vanishing in the middle of the screen
-        _draw_planet(bg, dw // 6, dh // 3, dh // 7, (120, 150, 220), (14, 20, 60),
-                     ring=(150, 170, 220))
-        pygame.draw.rect(bg, (3, 7, 20), (0, HORIZON, dw, dh - HORIZON))
-        cx = dw // 2
-        for i in range(-30, 31):
-            pygame.draw.line(bg, (30, 70, 140), (cx + i * 10, HORIZON), (cx + i * 90, dh), 2)
-        for j in range(1, 10):
-            d = j / 9.0
-            y = HORIZON + int((dh - HORIZON) * d * d)
-            pygame.draw.line(bg, _mix((12, 30, 70), NEON_CYAN, d), (0, y), (dw, y), 1 if d < 0.35 else 2)
-        pygame.draw.line(bg, NEON_CYAN, (0, HORIZON), (dw, HORIZON), 3)
-        return bg
+    def side_theme(self):
+        """Which picture the bars beside the game show (see side_art.py)."""
+        s = self.state
+        game = getattr(self, "mp_game", "tetris")
+        if s in ("mp_play", "mp_countdown", "host_watch"):
+            return {"shooter": "shooter", "pulsar": "pulsar"}.get(game, "tetris")
+        if s.startswith("sh_"):
+            return "shooter"
+        if s.startswith("pu_"):
+            return "pulsar"
+        if s.startswith("st_"):
+            return "toss"
+        if s in ("main", "play", "pause", "gameover"):
+            return "tetris"
+        return "arcade"
 
     def _draw_side_qr(self, disp, off):
         """A QR code to the GitHub page, in the left bar (start screen only).
@@ -859,16 +911,19 @@ class TitleUI:
             disp.blit(img, img.get_rect(center=(cx, card.y + size + 34 + i * 26)))
 
     def draw_sides(self, disp, off):
-        """Fill the bars left and right of the game with the starry sky. It is
-        drawn once; every frame only the glowing edges are redrawn."""
+        """Fill the bars left and right of the game with the world of the game
+        on screen (side_art.py). It is drawn once per game; every frame only
+        the glowing edges are redrawn."""
         show_qr = self.state == "games"           # QR code: only on the start screen
-        key = (disp.get_size(), off, show_qr)
+        theme = self.side_theme()
+        key = (disp.get_size(), off, show_qr, theme)
         if self.__dict__.get("_sides_key") != key:
             self.__dict__["_sides_key"] = key
-            bg = self.__dict__.get("_sides_bg")
-            if bg is None or bg.get_size() != disp.get_size():
-                bg = self._side_background(disp.get_size())
-                self.__dict__["_sides_bg"] = bg
+            cache = self.__dict__.setdefault("_sides_bg", {})
+            bg = cache.get((disp.get_size(), theme))
+            if bg is None:                         # each game's picture is made once
+                import side_art
+                bg = cache[(disp.get_size(), theme)] = side_art.build(disp.get_size(), theme)
             disp.blit(bg, (0, 0))
             if show_qr:
                 self._draw_side_qr(disp, off)
