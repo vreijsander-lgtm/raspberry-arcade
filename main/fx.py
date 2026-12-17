@@ -46,8 +46,10 @@ def glow(screen, x, y, r, color, k=1.0):
                 special_flags=pygame.BLEND_RGB_ADD)
 
 
-def bar_glow(screen, rect, color, pad=14, k=1.0):
-    """Add a soft glow around a rectangle (paddles, walls, rows)."""
+def bar_glow(screen, rect, color, pad=14, k=1.0, hollow=False):
+    """Add a soft glow around a rectangle (paddles, walls, rows).
+    hollow=True: only the glow outside the rectangle (when something solid is
+    drawn on it anyway, like a card or a button: less work)."""
     if k <= 0.06:
         return
     col = _shade(color, k) if k < 1 else tuple(color[:3])
@@ -64,7 +66,14 @@ def bar_glow(screen, rect, color, pad=14, k=1.0):
                              border_radius=min(r.w, r.h) // 2)
         pygame.draw.rect(s, col, (pad, pad, rect.w, rect.h), border_radius=min(rect.w, rect.h) // 2)
         _BARS[key] = s
-    screen.blit(s, (rect.x - pad, rect.y - pad), special_flags=pygame.BLEND_RGB_ADD)
+    x, y = rect.x - pad, rect.y - pad
+    if not hollow:
+        screen.blit(s, (x, y), special_flags=pygame.BLEND_RGB_ADD)
+        return
+    fw, fh = s.get_size()
+    for area in ((0, 0, fw, pad), (0, fh - pad, fw, pad),            # top, bottom
+                 (0, pad, pad, rect.h), (fw - pad, pad, pad, rect.h)):  # left, right
+        screen.blit(s, (x + area[0], y + area[1]), area, special_flags=pygame.BLEND_RGB_ADD)
 
 
 def sparks(screen, x, y, f, color, n=10, dist=60, seed=0, size=3, up=0.0):

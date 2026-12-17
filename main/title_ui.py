@@ -161,7 +161,12 @@ class TitleUI:
         bg = pygame.Surface((W, H)).convert()
         for y in range(H):
             pygame.draw.line(bg, _mix(SKY_TOP, SKY_BOTTOM, y / float(H)), (0, y), (W, y))
+        import side_art                            # (soft nebula clouds)
+        side_art._nebula(bg, [(50, 20, 100), (20, 50, 110), (90, 25, 80)], 14, 4, (0.3, 0.7))
+        fx.glow(bg, 470, 640, 170, (70, 100, 200), 0.7)         # the planets' atmosphere
         _draw_planet(bg, 470, 640, 120, (120, 150, 220), (14, 20, 60), ring=(150, 170, 220))
+        fx.glow(bg, 70, 455, 56, (230, 150, 90), 0.45)
+        fx.glow(bg, W // 2, HORIZON, 200, (255, 80, 160), 0.35)  # light on the horizon
         _draw_planet(bg, 70, 455, 34, (230, 190, 140), (60, 35, 25), bands=False)
         a["bg"] = bg
         # stars: (x, y, speed, brightness, size)
@@ -234,8 +239,12 @@ class TitleUI:
             y = (sy + t * sp) % H
             if y > HORIZON:
                 continue
-            b = int(br * (0.65 + 0.35 * math.sin(t * 2.5 + sx)))
+            tw = 0.65 + 0.35 * math.sin(t * 2.5 + sx)
+            b = int(br * tw)
             pygame.draw.rect(scr, (b, b, min(255, b + 20)), (int(sx), int(y), size, size))
+            if br > 235 and size == 2:                    # the brightest ones twinkle
+                fx.glow(scr, sx, y, 9, (150, 180, 255), tw - 0.3)
+        self.draw_shooting_stars(t)
 
         # the star: a slowly turning star burst coming out of the "D"
         cx = W // 2
@@ -252,17 +261,51 @@ class TitleUI:
         pulse = 0.5 + 0.5 * math.sin(t * 2.4)
         pygame.draw.circle(scr, (150, 200, 255), (sx, sy + bob), int(19 + 4 * pulse))
         pygame.draw.circle(scr, (240, 248, 255), (sx, sy + bob), int(11 + 3 * pulse))
+        fx.glow(scr, sx, sy + bob, 60, (200, 220, 255), 0.4 + 0.3 * pulse)
         scr.blit(a["school"], a["school"].get_rect(center=(cx, 150 + bob)))
-        scr.blit(a["logo"], a["logo"].get_rect(center=(cx, LOGO_Y + bob)))
+        logo_rect = a["logo"].get_rect(center=(cx, LOGO_Y + bob))
+        scr.blit(a["logo"], logo_rect)
+        # a shine that runs over the logo every few seconds
+        sweep = (t * 0.5) % 3.0
+        if sweep < 1.0:
+            scr.set_clip(logo_rect.inflate(-30, -50))
+            gx = logo_rect.x + sweep * logo_rect.w
+            for k in range(-3, 4):
+                fx.glow(scr, gx + k * 10, LOGO_Y + bob + k * 16, 34, (255, 230, 180), 0.3)
+            scr.set_clip(None)
         self.draw_sparkles(t)
 
         self.text("-  CHOOSE YOUR GAME  -", self.font_small, (190, 180, 230), (cx, 416),
                   "center")
         self.draw_card_list("games", self.games, CARD_Y0, CARDS_SHOWN, t, a)
         self.draw_neon_grid(t)
+        # the horizon line glowing
+        fx.bar_glow(scr, pygame.Rect(0, HORIZON - 1, W, 3), NEON_CYAN, 14,
+                    0.45 + 0.15 * math.sin(t * 2))
         self.draw_random_button(t)
         self.text("UP / DOWN : CHOOSE        B2 : PLAY", self.font_tiny, (200, 190, 240),
                   (cx, H - 22), "center")
+
+    def draw_shooting_stars(self, t):
+        """Now and then a shooting star flies over the sky (no memory needed:
+        where it is follows from the time)."""
+        for n in range(2):
+            period = 5.0 + n * 2.3
+            k = ((t + n * 1.7) % period) / 0.9          # flies for 0.9 s per period
+            if k >= 1:
+                continue
+            i = int((t + n * 1.7) / period)              # a new path every time
+            rng = random.Random(i * 7 + n)
+            x0, y0 = rng.uniform(60, W - 60), rng.uniform(30, 300)
+            dx = rng.choice((-1, 1)) * 330
+            dy = 150
+            x, y = x0 + dx * k, y0 + dy * k
+            fade = math.sin(k * math.pi)
+            for j in range(1, 9):                        # the tail
+                f = j / 9.0
+                fx.glow(self.screen, x - dx * 0.05 * j, y - dy * 0.05 * j, 6 * (1 - f) + 2,
+                        (170, 200, 255), fade * (1 - f))
+            fx.glow(self.screen, x, y, 12, (230, 240, 255), fade)
 
     def draw_random_button(self, t):
         """RANDOM GAME button on the floor below the cards."""
@@ -273,9 +316,7 @@ class TitleUI:
         rect.center = (W // 2, 878)
         if sel:
             glow_col = _mix(NEON_CYAN, NEON_PINK, 0.5 + 0.5 * math.sin(t * 3))
-            for grow, shade in ((14, 0.25), (8, 0.5)):
-                pygame.draw.rect(scr, _mix(SKY_BOTTOM, glow_col, shade), rect.inflate(grow, grow),
-                                 3, border_radius=20)
+            fx.bar_glow(scr, rect, glow_col, 16, 0.6, hollow=True)
         panel = self.__dict__.get("_random_panel")
         if panel is None:
             panel = self.__dict__["_random_panel"] = pygame.Surface(rect.size, pygame.SRCALPHA)
@@ -354,6 +395,27 @@ class TitleUI:
         tops[which] = top
         return top
 
+    def _card_art(self):
+        """The game card's glass panel (made once): lighter at the top with a
+        thin shine line; the chosen one is a bit brighter and more violet."""
+        art = self.__dict__.get("_card_art_cache")
+        if art:
+            return art
+        art = {}
+        for name, top, bottom in (("off", (22, 24, 56), (6, 10, 28)),
+                                  ("on", (52, 42, 120), (14, 18, 54))):
+            band = pygame.Surface((CARD_W, CARD_H), pygame.SRCALPHA)
+            for yy in range(CARD_H):
+                pygame.draw.line(band, _mix(top, bottom, yy / float(CARD_H)) + (232,),
+                                 (0, yy), (CARD_W, yy))
+            mask = pygame.Surface((CARD_W, CARD_H), pygame.SRCALPHA)
+            pygame.draw.rect(mask, (255, 255, 255, 255), mask.get_rect(), border_radius=18)
+            band.blit(mask, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+            pygame.draw.line(band, _mix(top, WHITE, 0.3) + (160,), (20, 4), (CARD_W - 20, 4), 2)
+            art[name] = band
+        self.__dict__["_card_art_cache"] = art
+        return art
+
     def draw_folder(self):
         """MORE GAMES: a folder with the arcade's own games."""
         a = self._title_assets()
@@ -407,15 +469,21 @@ class TitleUI:
         sel = self.menus[which].sel == i
         rect = pygame.Rect(0, 0, CARD_W, CARD_H)
         rect.center = (W // 2, y)
-        if sel:                                   # glow + pulsing neon frame
+        cards = self._card_art()
+        if sel:                                   # light around it + pulsing neon frame
             glow_col = _mix(NEON_CYAN, NEON_PINK, 0.5 + 0.5 * math.sin(t * 3))
-            for grow, shade in ((14, 0.25), (8, 0.5)):
-                pygame.draw.rect(scr, _mix(SKY_BOTTOM, glow_col, shade),
-                                 rect.inflate(grow, grow), 3, border_radius=22)
-        scr.blit(a["panel"], rect)
-        if sel:
+            fx.bar_glow(scr, rect, glow_col, 18, 0.45 + 0.15 * math.sin(t * 4), hollow=True)
+            scr.blit(cards["on"], rect)
+            sweep = (t * 0.6 + i * 0.3) % 2.6     # a shine running over the card
+            if sweep < 1.0:
+                scr.set_clip(rect.inflate(-8, -8))
+                gx = rect.x - 40 + sweep * (rect.w + 80)
+                for k in range(-2, 3):
+                    fx.glow(scr, gx + k * 10, rect.centery + k * 18, 30, (255, 255, 255), 0.16)
+                scr.set_clip(None)
             pygame.draw.rect(scr, glow_col, rect, 4, border_radius=18)
         else:
+            scr.blit(cards["off"], rect)
             pygame.draw.rect(scr, PANEL_EDGE, rect, 2, border_radius=18)
 
         # the icons are made for 100 x 100: draw them there, then shrink
@@ -703,7 +771,7 @@ class TitleUI:
         art = self._button_art()
         if sel:
             pulse = 0.6 + 0.4 * math.sin(t * 5)
-            fx.bar_glow(scr, rect, NEON_CYAN, 16, 0.35 + 0.25 * pulse)    # soft light around it
+            fx.bar_glow(scr, rect, NEON_CYAN, 16, 0.35 + 0.25 * pulse, hollow=True)   # light around it
             scr.blit(art["on"], rect)
             # a shine that sweeps over the button now and then
             sweep = (t * 0.8) % 2.2
