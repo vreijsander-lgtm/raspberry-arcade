@@ -198,8 +198,6 @@ class ShooterUI:
         if getattr(g, "coop", False):
             self.text("KILLS %d    WAVE %d" % (g.kills, g.wave), self.font_med, WHITE,
                       (cx, 500), "center")
-        self.text("ONE SCORE FOR THE TEAM - P1 TYPES THE TEAM NAME", self.font_tiny,
-                  (200, 190, 240), (cx, 560), "center")
 
     # ------------------------------------------------------------------
     # Drawing: menus
@@ -304,8 +302,6 @@ class ShooterUI:
             self.text("CO-OP!", self.font_big, GOLD, (W // 2, 330), "center")
             self.text("GET READY %d" % math.ceil(g.ready), self.font_med, WHITE,
                       (W // 2, 390), "center")
-            self.text("ONE TEAM - ONE SCORE - SHARED LIVES", self.font_small, GREY,
-                      (W // 2, 430), "center")
 
     def draw_sh_space(self):
         """Deep space with coloured nebula clouds that scroll slowly by.
@@ -410,9 +406,6 @@ class ShooterUI:
             if g.pick_lock > 0:                      # can't shoot yet
                 self.text("WAVE CLEAR!  GET READY %d" % math.ceil(g.pick_lock),
                           self.font_med, GREY,
-                          (W // 2, sh.BOX_Y + sh.BOX_H // 2 + 40), "midtop")
-            else:
-                self.text("SHOOT A BOX TO UPGRADE", self.font_med, GOLD,
                           (W // 2, sh.BOX_Y + sh.BOX_H // 2 + 40), "midtop")
         if g.banner:
             self.text(g.banner[0], self.font_big, (120, 255, 160),

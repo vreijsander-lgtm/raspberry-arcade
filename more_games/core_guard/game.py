@@ -335,7 +335,7 @@ class Game:
         if self.mode == "RANDOM":
             self.unlocked = list(ORDER)          # everything can come right away
         self.state = "playing"
-        self.show_banner("GO!", MODE_COLOURS.get(self.mode, WHITE), "STICK TURNS YOUR SHIELD")
+        self.show_banner("GO!", MODE_COLOURS.get(self.mode, WHITE), "")
 
     def animate(self, dt):
         """Things that only change the look, not the game."""
@@ -568,7 +568,8 @@ class Game:
             title, colour, tip, left = self.banner
             if int(left * 4) % 2 == 0 or left < 2:
                 self.write(screen, self.font, title, colour, 192)
-            self.write(screen, self.small_font, tip, WHITE, 222, halo=False)
+            if tip:
+                self.write(screen, self.small_font, tip, WHITE, 222, halo=False)
         self.draw_bottom(screen)
 
     def draw_menu(self, screen):
@@ -605,7 +606,7 @@ class Game:
                 self.write(screen, self.small_font, name, MODE_COLOURS.get(self.mode, WHITE),
                            298, halo=False)
         else:
-            self.write(screen, self.small_font, "NO BEST SCORE YET - BE THE FIRST!",
+            self.write(screen, self.small_font, "NO BEST SCORE YET",
                        dim(YELLOW, 0.8), 268, halo=False)
 
     def draw_button(self, screen, label, colour, y, chosen):

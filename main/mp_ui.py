@@ -596,8 +596,6 @@ class MultiplayerUI:
                                  (centre[0] + r * math.cos(a), centre[1] + r * math.sin(a)), 3)
             pygame.draw.circle(self.screen, (90, 255, 200), centre, r, 2)
             self.mp_wait("SEARCHING FOR GAMES", 280, GOLD)
-            self.text("(THE HOST MUST BE IN ITS LOBBY)", self.font_tiny, GREY,
-                      (cx, 306), "center")
         else:
             self.text("GAMES FOUND: %d" % len(self.join_hosts), self.font_small, GOLD,
                       (cx, 180), "center")
@@ -693,8 +691,6 @@ class MultiplayerUI:
         img = self.neon_title("ARCADE HOST", size=72)
         self.screen.blit(img, img.get_rect(center=(cx, 90)))
         self.text("PICK A GAME TO HOST", self.font_med, GOLD, (cx, 160), "center")
-        self.text("THE ARCADES JOIN WITH  MULTIPLAYER > JOIN A GAME", self.font_tiny,
-                  (190, 180, 230), (cx, 196), "center")
         self.draw_menu(self.menus["host_pick"], top=280)
         self.text("NAME: %s     IP: %s" % (self.player_name, mp.local_ip()), self.font_tiny,
                   (160, 150, 205), (cx, H - 50), "center")

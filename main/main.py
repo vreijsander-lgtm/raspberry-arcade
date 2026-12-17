@@ -749,9 +749,6 @@ class App(MultiplayerUI, ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
                     for c in range(0, COLS, 2):
                         lights.sparks(self.screen, row.x + c * CELL + CELL, row.centery, f, col,
                                       4, 70 + 15 * len(data), seed=r * 31 + c, size=3, up=90)
-                if len(data) >= 4 and f < 0.9:          # a TETRIS: big text
-                    img = self.neon_title("TETRIS!", NEON_PINK, 70)
-                    self.screen.blit(img, img.get_rect(center=(W // 2, BOARD_Y + 300 - 40 * f)))
                 keep.append((kind, data, col, start))
             elif kind == "level" and age < 1.4:
                 f = age / 1.4
@@ -952,7 +949,7 @@ class App(MultiplayerUI, ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
                   (500, 140), "topright")
         if not scores.entries:
             self.draw_glass(pygame.Rect(40, 360, W - 80, 90))
-            self.text("NO SCORES YET - GO PLAY!", self.font_med, WHITE, (cx, 405), "center")
+            self.text("NO SCORES YET", self.font_med, WHITE, (cx, 405), "center")
         for i, e in enumerate(scores.entries):
             y = 195 + i * 60
             row = pygame.Rect(24, y - 26, W - 48, 52)

@@ -284,10 +284,8 @@ class Game:
         self.write(screen, self.title_font, "BLIP DASH", CYAN, 250, glow=PURPLE)
         if int(self.time * 2) % 2 == 0:      # blinks
             self.write(screen, self.font, "PRESS BUTTON 2 TO HOP", YELLOW, 590)
-        self.write(screen, self.font, "FLY THROUGH THE GAPS", WHITE, 640)
-        self.write(screen, self.font, "DON'T HIT THE WALLS OR FLOOR", WHITE, 680)
-        self.write(screen, self.font, "GREEN WALLS: STICK UP / DOWN", GREEN, 740)
-        self.write(screen, self.font, "MOVES THEIR GAP", GREEN, 775)
+        self.write(screen, self.font, "GREEN WALLS: STICK UP / DOWN", GREEN, 650)
+        self.write(screen, self.font, "MOVES THEIR GAP", GREEN, 685)
 
     def write(self, screen, font, text, colour, y, glow=None):
         """Write text in the middle of the screen at height y."""

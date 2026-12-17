@@ -368,14 +368,9 @@ class TossUI:
         if g.phase == "spin" and g.dizziness() > ts.DIZZY_WARN:
             self.text("THROW! IT'S GETTING DIZZY", self.font_small, (255, 120, 170), (cx, H - 40), "center")
         if g.phase == "ready":
-            self.draw_glass(pygame.Rect(30, 130, W - 60, 76), 12)
+            self.draw_glass(pygame.Rect(30, 130, W - 60, 50), 12)
             self.text("PRESS B2 TO SPIN - PRESS AGAIN TO THROW", self.font_small, WHITE, (cx, 155), "center")
-            self.text("A SLIGHTLY SLANTED THROW REACHES THE HELPERS IN THE WALLS", self.font_tiny,
-                      (200, 190, 240), (cx, 184), "center")
-        if g.phase == "fly" and g.throw_no == 1 and g.best_h < 900:
-            self.text("HIT HELPERS STEEPLY - FLY THROUGH CAPSULES FOR POWER-UPS", self.font_tiny,
-                      WHITE, (cx, 120), "center")
-        elif g.phase == "result":
+        if g.phase == "result":
             box = pygame.Rect(60, 380, W - 120, 120)
             self.draw_glass(box, 16)
             self.text("THROW %d" % g.throw_no, self.font_med, WHITE, (cx, 415), "center")
