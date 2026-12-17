@@ -257,6 +257,7 @@ picade/
 │   ├── title_ui.py      the start screen and the arcade look
 │   ├── mp_ui.py         the multiplayer screens (the network part: multiplayer.py)
 │   ├── more_games_ui.py runs the games from more_games/
+│   ├── fx.py            glows and sparks for the arcade's own games (made once, fast on a Pi)
 │   └── TUTORIAL.md                               ← the full guide
 ├── tetris/        Tetris
 ├── spaceshooter/  Space Shooter

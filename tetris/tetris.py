@@ -102,6 +102,7 @@ class Tetris:
         self.lock_resets = 0
         self.pending_garbage = []        # hole columns, applied after next lock
         self.clears_unsent = 0           # lines cleared, not yet sent to host
+        self.events = []                 # ("lock", cells) / ("clear", rows): for the effects
         self.next_kind, self.next_rots, self.next_box = self._new_piece()
         self._spawn()
 
@@ -245,9 +246,14 @@ class Tetris:
                 self._lock()
 
     def _lock(self):
+        landed = []
         for gx, gy in self.cells():
             if 0 <= gy < ROWS and 0 <= gx < COLS:
                 self.grid[gy][gx] = self.kind
+                landed.append((gx, gy))
+        full = [r for r, row in enumerate(self.grid) if all(c is not None for c in row)]
+        self.events = (self.events + [("lock", landed, self.kind)]
+                       + ([("clear", full, self.kind)] if full else []))[-8:]
         remaining = [row for row in self.grid if any(c is None for c in row)]
         cleared = ROWS - len(remaining)
         if cleared:

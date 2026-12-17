@@ -9,6 +9,7 @@ import time
 
 import pygame
 
+import fx as lights
 import toss as ts
 from common import W, H, WHITE, GOLD
 
@@ -222,6 +223,11 @@ class TossUI:
                         pygame.draw.polygon(scr, (255, 240, 160), [(p["x"] - r * 0.25, y + r * 0.8),
                                                                    (p["x"] + r * 0.25, y + r * 0.8),
                                                                    (p["x"], y + r + fl * 0.5)])
+                    vh = p["vh"]
+                    if abs(vh) > 250:                      # a light trail when it flies fast
+                        for k in range(1, 5):
+                            lights.glow(scr, p["x"], y + vh * 0.014 * k, (16 - 2 * k) * sc,
+                                        (150, 190, 255), min(1.0, abs(vh) / 1400.0) * (1 - k / 5.0))
                     self.draw_pup(p["x"], y, g.phase_t * 9 + i, i, -p["vh"], t, scale=sc)
                     if p["anvil_t"] > 0:                   # an anvil sitting on its head
                         a = pygame.Rect(0, 0, int(r * 1.6), int(r * 0.7))
@@ -236,6 +242,9 @@ class TossUI:
             col = {"super": GOLD, "boost": HELPER_COL, "flat": (255, 160, 60), "clip": (150, 210, 255),
                    "star": (255, 230, 120), "release": (180, 220, 255), "power": (255, 190, 80),
                    "anvil": (160, 165, 180), "land": (200, 210, 230), "wall": (190, 170, 255)}.get(kind, WHITE)
+            lights.flash(scr, x, y, k, col, 54)
+            if kind in ("super", "boost", "star", "power", "land", "anvil"):
+                lights.sparks(scr, x, y, k, col, 10, 70, seed=int(x * 7 + h), size=3, up=50)
             pygame.draw.circle(scr, _mix(col, (20, 20, 40), k), (int(x), int(y)), int(12 + 50 * k),
                                max(1, int(4 * (1 - k))))
         for text, x, h, age in g.popups:

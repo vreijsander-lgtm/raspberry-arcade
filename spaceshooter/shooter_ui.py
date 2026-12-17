@@ -12,8 +12,9 @@ import time
 
 import pygame
 
+import fx as lights
 import shooter as sh
-from common import W, WHITE, GREY, GOLD, RED, GREEN
+from common import W, H, WHITE, GREY, GOLD, RED, GREEN
 
 SPACE_BG = (5, 5, 16)
 SENT_COLOR = (255, 60, 200)            # outline of enemies sent by another player
@@ -226,11 +227,16 @@ class ShooterUI:
     # ------------------------------------------------------------------
     def draw_shooter_world(self, g, extra=None):
         scr = self.screen
-        scr.blit(self.space_bg(), (0, 0))
-        for sx, sy, sp in g.stars:
+        self.draw_sh_space()
+        for sx, sy, sp in g.stars:                # near (fast) stars are streaks
             c = int(70 + sp * 0.5)
-            size = 2 if sp > 100 else 1
-            pygame.draw.rect(scr, (c, c, c), (int(sx), int(sy), size, size))
+            tint = (c, c, min(255, c + 30))
+            if sp > 100:
+                pygame.draw.line(scr, tint, (int(sx), int(sy - sp * 0.05)), (int(sx), int(sy)), 2)
+                if sp > 150:
+                    lights.glow(scr, sx, sy, 6, (120, 150, 255), 0.5)
+            else:
+                pygame.draw.rect(scr, tint, (int(sx), int(sy), 1, 1))
 
         for e in g.enemies:                      # curse auras under everything
             if e["k"] == "curse":
@@ -281,8 +287,13 @@ class ShooterUI:
         for x, y, age, max_age, color in g.effects:
             if age < 0:
                 continue
-            r = int(6 + 28 * age / max_age)
-            pygame.draw.circle(scr, color, (int(x), int(y)), r, 3)
+            f = min(1.0, age / max_age)
+            r = int(6 + 28 * f)
+            big = max_age >= 0.3                    # (small ones: bullets hitting rocks)
+            lights.flash(scr, x, y, f, color, 60 if big else 26)
+            if big:
+                lights.sparks(scr, x, y, f, color, 9, 58, seed=int(x * 7 + y * 3), size=3)
+            pygame.draw.circle(scr, color, (int(x), int(y)), r, max(1, int(3 * (1 - f)) + 1))
         for _i in self.shooter_ships(g):
             if g.cursed and not g.game_over:
                 self.text("CURSED - CAN'T SHOOT", self.font_small, (200, 120, 255),
@@ -295,6 +306,34 @@ class ShooterUI:
                       (W // 2, 390), "center")
             self.text("ONE TEAM - ONE SCORE - SHARED LIVES", self.font_small, GREY,
                       (W // 2, 430), "center")
+
+    def draw_sh_space(self):
+        """Deep space with coloured nebula clouds that scroll slowly by.
+        Made once (twice as high as the screen, the clouds wrap round), then
+        every frame it is just copied: fast on the Pi."""
+        bg = self.__dict__.get("_sh_space")
+        if bg is None:
+            import random
+            rng = random.Random(7)
+            hw, hh = W // 2, H                     # made at half size, then blown up = softer
+            small = pygame.Surface((hw, hh))
+            small.fill((2, 3, 12))
+            cols = [(40, 20, 90), (15, 45, 100), (80, 20, 70), (20, 60, 80)]
+            for _ in range(26):
+                x, y = rng.uniform(0, hw), rng.uniform(0, hh)
+                r = rng.choice((24, 36, 48, 60))
+                col = rng.choice(cols)
+                for oy in (-hh, 0, hh):            # wrap round, so the loop has no seam
+                    lights.glow(small, x, y + oy, r, col, rng.uniform(0.5, 1.0))
+            for _ in range(90):                    # far away, still stars
+                c = rng.randint(50, 120)
+                small.set_at((rng.randrange(hw), rng.randrange(hh)), (c, c, c + 20))
+            bg = pygame.transform.smoothscale(small, (W, 2 * H)).convert()
+            self.__dict__["_sh_space"] = bg
+        y = int(time.monotonic() * 12) % (2 * H)
+        self.screen.blit(bg, (0, y - 2 * H))
+        if y > 0:
+            self.screen.blit(bg, (0, y), (0, 0, W, H - y if y < H else 0))
 
     def shooter_ships(self, g):
         """Yields every ship's index; for co-op the ship is loaded into g
@@ -414,6 +453,7 @@ class ShooterUI:
         # engines (more with fire rate)
         engines = 1 + (u("rate") + 1) // 2
         flame = 12 + 2 * u("rate") + (8 if int(t * 20) % 2 else 0)
+        lights.glow(scr, x, y + 20 + flame // 2, 16 + 3 * engines, (70, 130, 255), 0.75)
         for i in range(engines):
             ex = x + (i - (engines - 1) / 2.0) * 9
             pygame.draw.polygon(scr, (90, 160, 255),
@@ -525,6 +565,7 @@ class ShooterUI:
 
     def draw_laser_bolt(self, x, y, color, length=16, width=4):
         """A glowing laser bolt (vertical): coloured glow, white-hot core."""
+        lights.glow(self.screen, x, y, length * 0.8 + 4, color, 0.4)
         r = pygame.Rect(0, 0, width + 4, length + 4)
         r.center = (int(x), int(y))
         pygame.draw.rect(self.screen, _dim(color), r, border_radius=(width + 4) // 2)

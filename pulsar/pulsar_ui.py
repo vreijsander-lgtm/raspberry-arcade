@@ -11,6 +11,7 @@ import time
 
 import pygame
 
+import fx as lights
 import pulsar as pu
 from common import W, WHITE, GOLD
 
@@ -177,6 +178,10 @@ class PulsarUI:
             dark = self.__dict__["_pu_dark"] = pygame.Surface(arena.size, pygame.SRCALPHA)
             dark.fill((2, 6, 18, 150))
         scr.blit(dark, arena)
+        # neon side walls: they glow brighter (and warmer) the faster the ball goes
+        wall_k = 0.35 + 0.45 * sp + 0.1 * math.sin(t * 3)
+        for wx in (pu.LEFT - 3, pu.RIGHT + 1):
+            lights.bar_glow(scr, pygame.Rect(wx, pu.TOP, 3, pu.BOTTOM - pu.TOP), edge, 12, wall_k)
         pygame.draw.line(scr, edge, (pu.LEFT - 2, pu.TOP), (pu.LEFT - 2, pu.BOTTOM), 3)
         pygame.draw.line(scr, edge, (pu.RIGHT + 2, pu.TOP), (pu.RIGHT + 2, pu.BOTTOM), 3)
         mid = (pu.TOP + pu.BOTTOM) // 2
@@ -188,7 +193,11 @@ class PulsarUI:
         else:
             for x in range(pu.LEFT + 6, pu.RIGHT, 28):
                 pygame.draw.line(scr, (50, 70, 120), (x, mid), (x + 14, mid), 2)
-            pygame.draw.circle(scr, (40, 60, 110), (W // 2, mid), 60, 2)
+            # the centre ring breathes, faster when the ball is fast
+            ring = 60 + int(4 * math.sin(t * (2 + 6 * sp)))
+            lights.glow(scr, W // 2, mid, 70, _mix((30, 50, 110), edge, 0.5), 0.35 + 0.3 * sp)
+            pygame.draw.circle(scr, _mix((40, 60, 110), edge, 0.4 * sp), (W // 2, mid), ring, 2)
+            pygame.draw.circle(scr, (30, 45, 90), (W // 2, mid), ring - 14, 1)
         # goal glow when someone scores (green = good for you)
         if g.flash:
             kind, left = g.flash
@@ -249,9 +258,13 @@ class PulsarUI:
             if kind in ("hit", "cpu", "smash"):
                 col = {"hit": bottom_col, "cpu": top_col, "smash": (255, 255, 255)}[kind]
                 r = int((10 if kind != "smash" else 16) + 34 * f)
+                lights.flash(scr, x, y, f, col, 46 if kind != "smash" else 80)
+                lights.sparks(scr, x, y, f, col, 8 if kind != "smash" else 16,
+                          50 if kind != "smash" else 90, seed=int(x * 7 + y * 13 + max_age * 100))
                 pygame.draw.circle(scr, _mix(col, (20, 20, 40), f), (int(x), int(y)), r,
                                    max(1, int(4 * (1 - f))))
             elif kind == "wall":
+                lights.sparks(scr, x, y, f, edge, 5, 26, seed=int(x * 3 + y * 11), size=2)
                 pygame.draw.circle(scr, _mix(edge, (20, 20, 40), f), (int(x), int(y)), int(6 + 12 * f), 2)
             elif kind == "orb":
                 for i in range(10):
@@ -277,6 +290,8 @@ class PulsarUI:
             else:
                 good = (kind == "goal") != flip
                 col = (110, 255, 140) if good else (255, 70, 70)
+                lights.flash(scr, x, y, f, col, 120)
+                lights.sparks(scr, x, y, f, col, 18, 130, seed=int(x * 5 + y), size=4, up=60)
                 for i in range(8):
                     a = math.pi * (i / 7.0) * (1 if y < mid else -1)
                     d = 10 + 60 * f
@@ -333,9 +348,7 @@ class PulsarUI:
     def draw_energy_paddle(self, x, y, w, col, t, charged=False):
         r = pygame.Rect(0, 0, int(w), pu.PAD_H)
         r.center = (int(x), int(y))
-        glow = pygame.Surface((r.w + 28, r.h + 28), pygame.SRCALPHA)
-        pygame.draw.rect(glow, col + (60,), glow.get_rect(), border_radius=16)
-        self.screen.blit(glow, (r.x - 14, r.y - 14))
+        lights.bar_glow(self.screen, r, col, 18, 0.75 if charged else 0.45 + 0.08 * math.sin(t * 4))
         pygame.draw.rect(self.screen, _mix(col, (0, 0, 0), 0.4), r, border_radius=8)
         inner = r.inflate(-4, -6)
         pygame.draw.rect(self.screen, (255, 255, 255) if charged else col, inner, border_radius=6)
@@ -348,12 +361,17 @@ class PulsarUI:
     def draw_plasma_ball(self, b, fx=lambda v: v, fy=lambda v: v):
         smash = b.get("smash")
         col = (255, 255, 255) if smash else (255, 190, 90)
-        n = len(b["trail"])
-        for i, (x, y) in enumerate(b["trail"]):
-            f = (i + 1) / float(n + 1)
-            self.draw_aura(fx(x), fy(y), max(2, int(pu.BALL_R * f)), col, int(50 * f) + 10)
+        # a comet tail of light along the last positions
+        pts = [(fx(x), fy(y)) for x, y in b["trail"]] + [(fx(b["x"]), fy(b["y"]))]
+        n = len(pts)
+        for i in range(1, n):
+            f = i / float(n)
+            (x0, y0), (x1, y1) = pts[i - 1], pts[i]
+            for k in (0.0, 0.5):
+                lights.glow(self.screen, x0 + (x1 - x0) * k, y0 + (y1 - y0) * k,
+                            pu.BALL_R * (0.8 + 1.2 * f), col, 0.55 * f)
         x, y = int(fx(b["x"])), int(fy(b["y"]))
-        self.draw_aura(x, y, pu.BALL_R * 2 + 4, (255, 160, 70) if not smash else (180, 220, 255), 70)
+        lights.glow(self.screen, x, y, pu.BALL_R * 4, (255, 150, 60) if not smash else (150, 200, 255))
         pygame.draw.circle(self.screen, BALL_COL, (x, y), pu.BALL_R)
         pygame.draw.circle(self.screen, WHITE, (x - 2, y - 2), pu.BALL_R // 2)
 

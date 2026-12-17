@@ -18,6 +18,7 @@ Where things are (all in main/ unless said otherwise):
     title_ui.py       the start screen and the arcade look
     mp_ui.py          the multiplayer screens (network: multiplayer.py)
     more_games_ui.py  the students' games from more_games/
+    fx.py             glows and sparks used by the arcade's own games
     ../spaceshooter/shooter_ui.py, ../pulsar/pulsar_ui.py,
     ../startoss/toss_ui.py: the screens of those games
 """
@@ -32,6 +33,7 @@ import pygame
 
 # (arcade_core comes first: it puts the game folders on the import path)
 from arcade_core import BASE_DIR, Input, Menu, Scores, load_config
+import fx as lights
 import multiplayer as mp
 from arcade_games import (FOLDER, GAME_MODES, GAME_STARTS, GAME_TITLES, GAME_VIEWS, GAMES,
                           HOST_GAMES, HOST_MODE, MENU_GAME, OWN_AUTHORS, OWN_BACKGROUND,
@@ -710,8 +712,52 @@ class App(MultiplayerUI, ShooterUI, PulsarUI, TossUI, MoreGamesUI, TitleUI):
             for gx, cy in g.cells():
                 if cy >= 0:
                     self.screen.blit(spr, (BOARD_X + gx * CELL, BOARD_Y + cy * CELL))
+                    lights.glow(self.screen, BOARD_X + gx * CELL + CELL // 2,
+                                BOARD_Y + cy * CELL + CELL // 2, CELL, col, 0.22)
+        self.draw_board_fx(g)
         frame = pygame.Rect(BOARD_X, BOARD_Y, COLS * CELL, ROWS * CELL)
         self.draw_neon_frame(frame.inflate(6, 6), 3, 4)
+
+    def draw_board_fx(self, g):
+        """Light effects on the Tetris board: a piece that lands lights up,
+        full rows flash white and burst into sparks, LEVEL UP shows."""
+        now = time.monotonic()
+        fxs = self.__dict__.setdefault("_board_fx", [])
+        for kind, cells, piece in g.events:
+            fxs.append((kind, cells, COLORS.get(piece, WHITE), now))
+        g.events = []
+        last = self.__dict__.get("_fx_level")
+        if last and last[0] is g and g.level > last[1]:
+            fxs.append(("level", g.level, GOLD, now))
+        self.__dict__["_fx_level"] = (g, g.level)
+        keep = []
+        for kind, data, col, start in fxs:
+            age = now - start
+            if kind == "lock" and age < 0.22:
+                f = age / 0.22
+                for gx, gy in data:
+                    lights.glow(self.screen, BOARD_X + gx * CELL + CELL // 2,
+                                BOARD_Y + gy * CELL + CELL // 2, CELL * 1.2, WHITE, 0.6 * (1 - f))
+                keep.append((kind, data, col, start))
+            elif kind == "clear" and age < 0.6:
+                f = age / 0.6
+                for r in data:
+                    row = pygame.Rect(BOARD_X, BOARD_Y + r * CELL, COLS * CELL, CELL)
+                    lights.bar_glow(self.screen, row.inflate(-4, -CELL // 2), WHITE, 16,
+                                    max(0.0, 1 - f * 1.6))
+                    for c in range(0, COLS, 2):
+                        lights.sparks(self.screen, row.x + c * CELL + CELL, row.centery, f, col,
+                                      4, 70 + 15 * len(data), seed=r * 31 + c, size=3, up=90)
+                if len(data) >= 4 and f < 0.9:          # a TETRIS: big text
+                    img = self.neon_title("TETRIS!", NEON_PINK, 70)
+                    self.screen.blit(img, img.get_rect(center=(W // 2, BOARD_Y + 300 - 40 * f)))
+                keep.append((kind, data, col, start))
+            elif kind == "level" and age < 1.4:
+                f = age / 1.4
+                img = self.neon_title("LEVEL %d" % data, (255, 170, 40), 64)
+                self.screen.blit(img, img.get_rect(center=(W // 2, BOARD_Y + 420 - 60 * f)))
+                keep.append((kind, data, col, start))
+        fxs[:] = keep
 
     def menu_label(self, i, item):
         if item == "MODE" and self.state in MENU_GAME:
